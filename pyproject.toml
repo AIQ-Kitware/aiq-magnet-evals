@@ -75,11 +75,17 @@ lint.ignore = ["E501"]
 # sandbox inputs. Neither is a host-side implementation lint target.
 extend-exclude = ["tests/fixtures/harbor-native", "tests/fixtures/harbor-hardkill-native", "tests/fixtures/swebench-pro-native", "tests/fixtures/swebench-pro-agent-native", "tests/fixtures/swebench-verified-native", "tests/native/harbor_tasks"]
 
-# Example task modules import their engine at module level (Inspect's @task and
-# OLMo's @register need it); they only ever load inside that engine's worker.
-[[tool.ty.overrides]]
-include = ["magnet_evals/examples/inspect_tasks.py", "magnet_evals/examples/olmo_tasks.py"]
-rules = { import-not-found = "ignore" }
+# Native engines live in separate workers. Their types are checked when the
+# engine is available, while the core lint environment stays engine-free.
+[tool.ty.analysis]
+allowed-unresolved-imports = [
+  "harbor",
+  "harbor.**",
+  "inspect_ai",
+  "inspect_ai.**",
+  "olmo_eval",
+  "olmo_eval.**",
+]
 
 [tool.coverage.run]
 branch = true

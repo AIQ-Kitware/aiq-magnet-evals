@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType
-from typing import Any, AsyncGenerator, Mapping
+from typing import Any, AsyncGenerator, Callable, Mapping
 
 from magnet_evals.artifacts import RunBundle, publish_run
 from magnet_evals.contracts import (
@@ -132,7 +132,7 @@ class Acquisition:
 class ResultStore:
     root: Path
 
-    def __init__(self, root: str | Path):
+    def __init__(self, root: str | Path) -> None:
         object.__setattr__(self, 'root', Path(root).expanduser().resolve())
 
     def run_path(self, digest: str) -> Path:
@@ -266,7 +266,9 @@ class ResultStore:
             attempt_metadata=attempt_metadata, manifest_notes=manifest_notes,
         )
 
-    def _publish_at(self, path: Path, existing_valid, **publish_kwargs: Any) -> RunBundle:
+    def _publish_at(
+        self, path: Path, existing_valid: Callable[[], RunBundle | None], **publish_kwargs: Any,
+    ) -> RunBundle:
         existing = existing_valid()
         if existing is not None:
             return existing

@@ -6,6 +6,8 @@ Use with ``"engine_options": {"task_modules": ["magnet_evals.examples.olmo_tasks
 ``openai_agents`` against :mod:`magnet_evals.examples.chat_server`).
 """
 
+from collections.abc import Iterator
+
 from olmo_eval.common.metrics import AccuracyMetric
 from olmo_eval.common.scorers.substring import SubstringRecallScorer
 from olmo_eval.common.types import Instance, LMRequest, RequestType
@@ -19,10 +21,10 @@ class ExampleLocalTask(Task):
     primary_metric = metrics[0]
 
     @property
-    def instances(self):
+    def instances(self) -> Iterator[Instance]:
         yield Instance(question="Answer with 42.", gold_answer="42")
 
-    def format_request(self, instance):
+    def format_request(self, instance: Instance) -> LMRequest:
         return LMRequest(request_type=RequestType.COMPLETION, prompt=instance.question)
 
 
@@ -34,10 +36,10 @@ def aiq_example_double(value: int) -> str:
 @register("aiq_example_tool")
 class ExampleToolTask(ExampleLocalTask):
     @property
-    def instances(self):
+    def instances(self) -> Iterator[Instance]:
         yield Instance(question="Use aiq_example_double on two.", gold_answer="4")
 
-    def format_request(self, instance):
+    def format_request(self, instance: Instance) -> LMRequest:
         return LMRequest(
             request_type=RequestType.CHAT,
             messages=({"role": "user", "content": "Use aiq_example_double on two. Return only the result."},),

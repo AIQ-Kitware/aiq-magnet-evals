@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any, TypedDict, Unpack
 
 from magnet_evals.artifacts import RunBundle
 from magnet_evals.contracts import EvaluationRequest, ModelBinding
@@ -19,10 +20,17 @@ VERIFIED_REVISION = 'c104f840cc67f8b6eec6f759ebc8b2693d585d4a'
 SWEBENCH_CANDIDATE_VERSION = '3.0.15'
 
 
+class _VerifiedSettings(TypedDict, total=False):
+    agent_protocol: str
+    message_limit: int
+    tool_timeout: int
+    generation: Mapping[str, Any] | None
+
+
 def profile_request(instance_ids: Sequence[str], image_pins: Mapping[str, str],
                     model: ModelBinding, *, agent_protocol: str = 'upstream',
                     message_limit: int = 30, tool_timeout: int = 210,
-                    generation: Mapping | None = None) -> EvaluationRequest:
+                    generation: Mapping[str, Any] | None = None) -> EvaluationRequest:
     """Build a standard Verified request for a caller-selected, digest-pinned set.
 
     Selection and concurrency belong to the caller. This retains the existing
@@ -60,8 +68,10 @@ def profile_request(instance_ids: Sequence[str], image_pins: Mapping[str, str],
                 'message_limit': message_limit, 'epochs': 1, 'sandbox_cleanup': True}})
 
 
-def profile_requests(instance_ids: Sequence[str], image_pins: Mapping[str, str],
-                     model: ModelBinding, *, shard_size: int = 1, **settings) -> tuple[EvaluationRequest, ...]:
+def profile_requests(
+    instance_ids: Sequence[str], image_pins: Mapping[str, str], model: ModelBinding,
+    *, shard_size: int = 1, **settings: Unpack[_VerifiedSettings],
+) -> tuple[EvaluationRequest, ...]:
     """Partition a selection into independently reusable requests, without scheduling.
 
     With shard_size=1, the outer scheduler/store can reuse each completed

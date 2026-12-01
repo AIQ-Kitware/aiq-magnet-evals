@@ -13,12 +13,15 @@ import re
 import subprocess
 import traceback
 from pathlib import Path
+from types import ModuleType
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Mapping, Protocol
 
 from magnet_evals.backends.harbor.bridge import endpoint_bridge
 from magnet_evals.backends.harbor.normalize import normalize_harbor_job
 from magnet_evals.backends.harbor.ownership import cleanup_owned_docker, record_project
 from magnet_evals.contracts import (
     EvaluationRequest,
+    EvaluationResult,
     ExecutionContext,
     ResolvedEvaluation,
 )
@@ -30,6 +33,13 @@ from magnet_evals.errors import (
 )
 from magnet_evals.identity import adapter_source_digest, build_measurement_identity
 from magnet_evals.jsonutil import sha256_file, sha256_json
+
+if TYPE_CHECKING:
+    from harbor.agents.base import BaseAgent
+    from harbor.agents.factory import AgentFactory
+    from harbor.job import Job
+    from harbor.models.job.config import JobConfig
+    from harbor.trial.hooks import TrialHookEvent
 
 ADAPTER_VERSION = '0.1.0'
 CANDIDATE_HARBOR_VERSION = '0.23.0'
@@ -43,7 +53,21 @@ _PROTECTED_AGENT_KWARGS = {'logs_dir', 'task_dir', 'trial_paths', 'model_name', 
                          'session_id', 'context_id', 'environment', 'kwargs', 'base_url', 'api_base'}
 
 
-def tree_digest(root: Path, *, python_only=False) -> str:
+class _ExecutionProtocol(Protocol):
+    def resolve_facts(
+        self, request: EvaluationRequest, native_config: dict[str, Any], tasks: list[Path],
+    ) -> dict[str, Any]: ...
+
+    async def execute(
+        self, backend: HarborBackend, resolved: ResolvedEvaluation, context: ExecutionContext,
+    ) -> EvaluationResult: ...
+
+    def import_results(
+        self, backend: HarborBackend, resolved: ResolvedEvaluation, source: Path,
+    ) -> EvaluationResult: ...
+
+
+def tree_digest(root: Path, *, python_only: bool = False) -> str:
     entries = []
     for path in sorted(root.rglob('*')):
         if '.git' in path.relative_to(root).parts or '__pycache__' in path.relative_to(root).parts:
@@ -57,7 +81,7 @@ def tree_digest(root: Path, *, python_only=False) -> str:
     return sha256_json(entries)
 
 
-def _runtime():
+def _runtime() -> tuple[type[Job], type[JobConfig], type[AgentFactory], str]:
     try:
         version = importlib.metadata.version('harbor')
         AgentFactory = importlib.import_module('harbor.agents.factory').AgentFactory
@@ -70,14 +94,14 @@ def _runtime():
     return Job, JobConfig, AgentFactory, version
 
 
-def _module_source(module) -> Path:
+def _module_source(module: ModuleType) -> Path:
     source = module.__file__
     if not source:
         raise EngineCompatibilityError('Harbor integration requires identifiable Python implementation source')
     return Path(source).resolve()
 
 
-def _execution_protocol(request):
+def _execution_protocol(request: EvaluationRequest) -> _ExecutionProtocol | None:
     reference = request.engine_options.get('execution_protocol')
     if reference is None:
         return None
@@ -108,7 +132,7 @@ def _dependency_versions() -> dict[str, str]:
     return dict(sorted(versions.items()))
 
 
-def _validate_agent_kwargs(cls, kwargs):
+def _validate_agent_kwargs(cls: type[BaseAgent], kwargs: dict[str, Any]) -> None:
     if cls.options_model is not None:
         cls.parse_options(kwargs)
         return
@@ -148,7 +172,10 @@ def _verify_checksums(path: Path, tasks: list[Path]) -> str:
     return sha256_file(path)
 
 
-def _agent_option_content(value, *, root: Path, label: str, identities: dict, paths: list, path=()):
+def _agent_option_content(
+    value: Any, *, root: Path, label: str, identities: dict[str, str],
+    paths: list[tuple[str, ...]], path: tuple[str, ...] = (),
+) -> Any:
     """Resolve explicit file inputs and replace their paths with content identity."""
     if isinstance(value, dict):
         return {key: _agent_option_content(item, root=root, label=label, identities=identities,
@@ -174,7 +201,7 @@ class HarborBackend:
     key = 'harbor'
     adapter_version = ADAPTER_VERSION
 
-    def capabilities(self):
+    def capabilities(self) -> Mapping[str, Any]:
         return {'experimental': True, 'implementation_status': 'candidate',
                 'candidate_version': CANDIDATE_HARBOR_VERSION, 'requires_worker_process': True,
                 'capability_scope': 'native fixtures listed in docs/planning/harbor-evidence.md',
@@ -182,7 +209,7 @@ class HarborBackend:
                              'agentic': {'implemented': True, 'native_verified': False},
                              'sandboxing': {'implemented': True, 'native_verified': False}}}
 
-    def validate_request(self, request: EvaluationRequest):
+    def validate_request(self, request: EvaluationRequest) -> None:
         if request.engine != self.key or not request.task.startswith('path:') or not request.task[5:]:
             raise RequestValidationError('Harbor requires engine=harbor and a path: local task collection')
         if len(request.models) != 1:
@@ -226,7 +253,7 @@ class HarborBackend:
         if set(kwargs) & set(request.generation):
             raise RequestValidationError('Harbor generation and agent_kwargs must not overlap')
 
-    def resolve(self, request: EvaluationRequest):
+    def resolve(self, request: EvaluationRequest) -> ResolvedEvaluation:
         self.validate_request(request)
         _Job, JobConfig, AgentFactory, version = _runtime()
         root = Path(request.task[5:]).expanduser().resolve()
@@ -357,15 +384,21 @@ class HarborBackend:
         return ResolvedEvaluation(request=request, adapter_version=self.adapter_version, engine_version=version,
                                   native_config=native, identity=identity, resolved_facts=facts)
 
-    async def execute(self, resolved: ResolvedEvaluation, context: ExecutionContext):
+    async def execute(
+        self, resolved: ResolvedEvaluation, context: ExecutionContext,
+    ) -> EvaluationResult:
         protocol = _execution_protocol(resolved.request)
         if protocol is not None:
             return await protocol.execute(self, resolved, context)
         return await self.execute_job(resolved, context)
 
-    async def execute_job(self, resolved: ResolvedEvaluation, context: ExecutionContext, *,
-                          job_name='evaluation', environment_started_hook=None, agent_started_hook=None,
-                          egress_response_timeout=None):
+    async def execute_job(
+        self, resolved: ResolvedEvaluation, context: ExecutionContext, *,
+        job_name: str = 'evaluation',
+        environment_started_hook: Callable[[TrialHookEvent], Awaitable[None]] | None = None,
+        agent_started_hook: Callable[[TrialHookEvent], Awaitable[None]] | None = None,
+        egress_response_timeout: int | None = None,
+    ) -> EvaluationResult:
         """One owned native job; execution protocols may compose named phases."""
         if not re.fullmatch(r'[A-Za-z0-9_-]+', job_name):
             raise RequestValidationError('invalid owned Harbor job name')
@@ -423,7 +456,7 @@ class HarborBackend:
             forced_status = failure = None
             try:
                 job = await Job.create(config)
-                async def record_environment(event):
+                async def record_environment(event: TrialHookEvent) -> None:
                     # This public event precedes sandbox creation at the pin.
                     # Commit ownership before any Docker resources can appear.
                     record_project(context.output_dir, event.trial_name)
@@ -445,10 +478,12 @@ class HarborBackend:
             return normalize_harbor_job(job_dir, identity=resolved.identity, fallback_task=resolved.request.task,
                 location_prefix='native/harbor/' + job_name, forced_status=forced_status, failure=failure)
 
-    async def cleanup_worker_resources(self, work_dir: Path):
+    async def cleanup_worker_resources(self, work_dir: Path) -> dict[str, Any]:
         return await asyncio.to_thread(cleanup_owned_docker, work_dir)
 
-    def import_results(self, resolved: ResolvedEvaluation, source: str, context: ExecutionContext):
+    def import_results(
+        self, resolved: ResolvedEvaluation, source: str, context: ExecutionContext,
+    ) -> EvaluationResult:
         protocol = _execution_protocol(resolved.request)
         if protocol is not None:
             return protocol.import_results(self, resolved, Path(source))
@@ -457,7 +492,7 @@ class HarborBackend:
         self.validate_import_facts(resolved, result)
         return result
 
-    def validate_import_facts(self, resolved, result):
+    def validate_import_facts(self, resolved: ResolvedEvaluation, result: EvaluationResult) -> None:
         """Observed native selection/model checks shared with paired protocols."""
         identity_facts = resolved.resolved_facts.get('identity_facts', {})
         expected_tasks = set(identity_facts.get('native_task_names', identity_facts.get('selected_tasks', [])))

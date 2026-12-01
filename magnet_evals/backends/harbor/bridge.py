@@ -7,6 +7,7 @@ import os
 import subprocess
 from importlib.resources import files
 from pathlib import Path
+from typing import Any, Generator
 from urllib.parse import urlsplit, urlunsplit
 
 from magnet_evals.backends.harbor.relay import relay
@@ -15,7 +16,7 @@ from magnet_evals.errors import RequestValidationError
 RELAY_IMAGE = 'python:3.12-alpine@sha256:4c47124a8391cb7a9f571164147d154777cf012a4ece5f86097130d7a4478111'
 
 
-def egress_response_config(source: str, timeout: int) -> dict:
+def egress_response_config(source: str, timeout: int) -> dict[str, Any]:
     """Keep the native allowlist/sniffer, extending its HTTP header deadline."""
     import yaml  # Harbor worker dependency; the core package stays engine-free.
 
@@ -28,7 +29,9 @@ def egress_response_config(source: str, timeout: int) -> dict:
 
 
 @contextlib.contextmanager
-def endpoint_bridge(directory: Path, upstream: str, *, egress_response_timeout: int | None = None):
+def endpoint_bridge(
+    directory: Path, upstream: str, *, egress_response_timeout: int | None = None,
+) -> Generator[tuple[Path, str], None, None]:
     """Expose the exact upstream through a named private service, not the host.
 
     The native job owns/removes the compose service. This context owns the

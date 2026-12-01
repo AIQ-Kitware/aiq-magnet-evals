@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from typing import Any, Sequence, TypeVar, cast
 
 import kwconf
 
@@ -16,7 +17,7 @@ from magnet_evals.contracts import (
 from magnet_evals.errors import AiqEvalsError
 
 
-def _resolve(args) -> int:
+def _resolve(args: ResolveCLI) -> int:
     request = EvaluationRequest.from_dict(json.loads(Path(args.request).read_text()))
     try:
         backend = get_backend(request.engine)
@@ -29,7 +30,7 @@ def _resolve(args) -> int:
     return 0
 
 
-def _import(args) -> int:
+def _import(args: ImportCLI) -> int:
     resolved = ResolvedEvaluation.from_dict(json.loads(Path(args.resolved).read_text()))
     try:
         backend = get_backend(resolved.request.engine)
@@ -41,7 +42,7 @@ def _import(args) -> int:
     return 0
 
 
-def _execute(args) -> int:
+def _execute(args: ExecuteCLI) -> int:
     resolved = ResolvedEvaluation.from_dict(json.loads(Path(args.resolved).read_text()))
     backend = get_backend(resolved.request.engine)
     context = ExecutionContext(
@@ -62,44 +63,52 @@ def _execute(args) -> int:
     return 0
 
 
-def _args(cls, argv, kwargs):
-    return cls.cli(argv=argv, data=kwargs, strict=True, special_options=False)
+_ConfigT = TypeVar('_ConfigT', bound=kwconf.Config)
+
+
+def _args(
+    cls: type[_ConfigT], argv: Sequence[str] | str | bool | None, kwargs: dict[str, Any],
+) -> _ConfigT:
+    # kwconf 0.12.0 declares the return as Config, even for a subclass.
+    config_cls = cast(type[kwconf.Config], cls)
+    config = config_cls.cli(argv=argv, data=kwargs, strict=True, special_options=False)
+    return cast(_ConfigT, config)
 
 
 class ExecuteCLI(kwconf.Config):
     """Execute a resolved evaluation and write its result protocol file."""
 
-    resolved = kwconf.Value(None, required=True, parser=str)
-    output_dir = kwconf.Value(None, required=True, parser=str)
-    result = kwconf.Value(None, required=True, parser=str)
-    model_endpoints = kwconf.Value('{}', parser=str, help='JSON {role: base_url}')
+    resolved: str | Path = kwconf.Value(required=True, parser=str)
+    output_dir: str | Path = kwconf.Value(required=True, parser=str)
+    result: str | Path = kwconf.Value(required=True, parser=str)
+    model_endpoints: str = kwconf.Value('{}', parser=str, help='JSON {role: base_url}')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _execute(_args(cls, argv, kwargs))
 
 
 class ImportCLI(kwconf.Config):
     """Read native artifacts for a resolved evaluation."""
 
-    resolved = kwconf.Value(None, required=True, parser=str)
-    source = kwconf.Value(None, required=True, parser=str)
-    output_dir = kwconf.Value(None, required=True, parser=str)
-    result = kwconf.Value(None, required=True, parser=str)
+    resolved: str | Path = kwconf.Value(required=True, parser=str)
+    source: str | Path = kwconf.Value(required=True, parser=str)
+    output_dir: str | Path = kwconf.Value(required=True, parser=str)
+    result: str | Path = kwconf.Value(required=True, parser=str)
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _import(_args(cls, argv, kwargs))
 
 
 class ResolveCLI(kwconf.Config):
     """Resolve a request in this engine environment."""
 
-    request = kwconf.Value(None, required=True, parser=str)
-    result = kwconf.Value(None, required=True, parser=str)
+    request: str | Path = kwconf.Value(required=True, parser=str)
+    result: str | Path = kwconf.Value(required=True, parser=str)
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _resolve(_args(cls, argv, kwargs))
 
 

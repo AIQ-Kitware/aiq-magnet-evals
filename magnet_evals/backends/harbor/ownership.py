@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 
 def record_project(work_dir: Path, trial_name: str) -> str:
@@ -21,11 +22,11 @@ def record_project(work_dir: Path, trial_name: str) -> str:
     return project
 
 
-def cleanup_owned_docker(work_dir: Path) -> dict:
+def cleanup_owned_docker(work_dir: Path) -> dict[str, Any]:
     """Remove only journaled projects with an attempt-owned Compose directory."""
     removed, errors = [], []
 
-    def docker(*args):
+    def docker(*args: str) -> str:
         return subprocess.check_output(['docker', *args], text=True, timeout=30).strip()
 
     for path in sorted((work_dir / 'native/harbor/owned-projects').glob('*.json')):

@@ -16,11 +16,25 @@ import tomllib
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, Mapping
 
 from magnet_evals.backends.harbor.normalize import normalize_harbor_job, read_object
-from magnet_evals.contracts import CoverageFacts, EvaluationRequest, ModelBinding
+from magnet_evals.contracts import (
+    CoverageFacts,
+    EvaluationRequest,
+    EvaluationResult,
+    ExecutionContext,
+    MeasurementIdentity,
+    ModelBinding,
+    ResolvedEvaluation,
+)
 from magnet_evals.errors import ArtifactError, RequestValidationError
 from magnet_evals.jsonutil import sha256_file
+
+if TYPE_CHECKING:
+    from harbor.trial.hooks import TrialHookEvent
+
+    from magnet_evals.backends.harbor.adapter import HarborBackend
 
 PRO_REVISION = '66f92766bba642462d4bbe5479e83f91f9211862'
 PRO_CHECKSUMS = '9d84f8507c89241d42d8b3ef911600a1ec75dbbb32687ce9b45b93318502c0bd'
@@ -131,8 +145,11 @@ def verifier_observation(trial: Path, task: Path) -> dict:
             'reason': None if complete else 'native verifier did not publish its final verdict'}
 
 
-def join_replay(generation, replay, joins: dict, *, replay_root: Path, tasks: dict[str, Path],
-                require_test_coverage: bool):
+def join_replay(
+    generation: EvaluationResult, replay: EvaluationResult,
+    joins: Mapping[str, Mapping[str, Any]], *, replay_root: Path,
+    tasks: Mapping[str, Path], require_test_coverage: bool,
+) -> EvaluationResult:
     """Use replay rewards, with exact patch/native UUID lineage and no fake zero."""
     observed_ids = [s.sample_id for s in replay.samples]
     if (len(set(observed_ids)) != len(observed_ids) or set(observed_ids) - set(joins)
@@ -194,7 +211,9 @@ def join_replay(generation, replay, joins: dict, *, replay_root: Path, tasks: di
         'verifier_coverage_error_count': errors, 'aggregate_withheld': bool(errors) or replay.status != 'succeeded'})
 
 
-def normalize_pro_jobs(source: Path, *, identity, fallback_task: str, synthetic=False):
+def normalize_pro_jobs(
+    source: Path, *, identity: MeasurementIdentity, fallback_task: str, synthetic: bool = False,
+) -> EvaluationResult:
     """Re-normalize a retained paired job without Harbor or the original paths."""
     generation = normalize_harbor_job(source / 'generation', identity=identity,
         fallback_task=fallback_task, location_prefix='native/harbor/generation')
@@ -213,7 +232,9 @@ def normalize_pro_jobs(source: Path, *, identity, fallback_task: str, synthetic=
 class ProV2Protocol:
     """Native execution-protocol extension for the generic Harbor backend."""
 
-    def import_results(self, backend, resolved, source: Path):
+    def import_results(
+        self, backend: HarborBackend, resolved: ResolvedEvaluation, source: Path,
+    ) -> EvaluationResult:
         generation = normalize_harbor_job(source / 'generation', identity=resolved.identity,
             fallback_task=resolved.request.task, location_prefix='native/generation')
         backend.validate_import_facts(resolved, generation)
@@ -222,7 +243,7 @@ class ProV2Protocol:
             synthetic=resolved.request.engine_options.get('protocol_options', {}).get('synthetic', False))
         # The importer snapshots this source as the bundle's native root.
         # Rebase semantic paths from execution's native/harbor to native.
-        def rebase(value):
+        def rebase(value: Any) -> Any:
             if isinstance(value, dict):
                 return {key: rebase(item) for key, item in value.items()}
             if isinstance(value, list):
@@ -240,7 +261,9 @@ class ProV2Protocol:
         return replace(result, samples=tuple(samples), diagnostics={**result.diagnostics,
             'provenance': 'native paired Harbor import; request revisions/runtime pins are not attested'})
 
-    def resolve_facts(self, request, native_config, tasks):
+    def resolve_facts(
+        self, request: EvaluationRequest, native_config: dict[str, Any], tasks: list[Path],
+    ) -> dict[str, Any]:
         options = request.engine_options.get('protocol_options', {})
         if set(options) - {'image_ids', 'synthetic'}:
             raise RequestValidationError('unknown Pro V2 protocol_options')
@@ -268,8 +291,10 @@ class ProV2Protocol:
         return {'protocol': PROTOCOL, 'replay_source_sha256': sha256_file(Path(inspect.getfile(replay))),
                 'image_ids': expected, 'synthetic': synthetic}
 
-    async def execute(self, backend, resolved, context):
-        async def check_image(event, *, job_name):
+    async def execute(
+        self, backend: HarborBackend, resolved: ResolvedEvaluation, context: ExecutionContext,
+    ) -> EvaluationResult:
+        async def check_image(event: TrialHookEvent, *, job_name: str) -> None:
             # Harbor 0.23's project naming rule, checked at the public agent-start
             # hook after sandbox/setup completion and before model inference.
             # Its environment-start event actually precedes container creation.

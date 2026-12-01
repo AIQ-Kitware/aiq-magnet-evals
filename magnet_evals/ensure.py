@@ -27,7 +27,7 @@ import asyncio
 import contextlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import AsyncGenerator, Literal, Mapping
+from typing import AsyncGenerator, Callable, Literal, Mapping, TypedDict, Unpack
 
 from magnet_evals.artifacts import RunBundle, native_source_identity
 from magnet_evals.contracts import (
@@ -44,6 +44,18 @@ from magnet_evals.runner import (
 from magnet_evals.store import ResultStore
 
 EnsureAction = Literal['reused', 'executed', 'imported']
+
+
+class _EnsureOptions(TypedDict, total=False):
+    env: Mapping[str, str] | None
+    worker_python: str | None
+    timeout_seconds: float | None
+    import_source: str | Path | None
+    allow_external_symlinks: bool
+    model_endpoints: Mapping[str, str] | None
+    verify_checksums: bool
+    lock_held: bool
+    expected_import_identity: str | None
 
 
 @dataclass(frozen=True)
@@ -199,7 +211,7 @@ async def _held_or_acquire(store: ResultStore, lock_held: bool, digest: str) -> 
         yield lock.waited
 
 
-async def _finish_in_thread(func, attempt: RunBundle):
+async def _finish_in_thread(func: Callable[[RunBundle], RunBundle], attempt: RunBundle) -> RunBundle:
     """Run a publication step to completion even if the caller is cancelled.
 
     Publication runs in a thread that cancellation cannot stop. Returning
@@ -232,7 +244,7 @@ def _attempt_context(base: ExecutionContext, store: ResultStore, resolved: Resol
 def ensure_evaluation(
     request: EvaluationRequest | ResolvedEvaluation,
     store: ResultStore | str | Path,
-    **kwargs,
+    **kwargs: Unpack[_EnsureOptions],
 ) -> EnsureOutcome:
     """Synchronous facade; use ``ensure_evaluation_async`` inside an event loop."""
     try:

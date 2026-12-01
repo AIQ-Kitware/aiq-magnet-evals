@@ -11,16 +11,16 @@ import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import cast
+from typing import Generator, Sequence
 
 
 @contextlib.contextmanager
-def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600):
+def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600) -> Generator[int, None, None]:
     upstream = upstream.rstrip("/")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     class Handler(BaseHTTPRequestHandler):
-        def forward(self):
+        def forward(self) -> None:
             if not self.path.startswith("/") or self.path.startswith("//"):
                 self.send_error(400)
                 return
@@ -71,7 +71,7 @@ def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600):
         do_GET = forward
         do_POST = forward
 
-        def log_message(self, format, *args):
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
     server = ThreadingHTTPServer((bind, port), Handler)
@@ -86,16 +86,16 @@ def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600):
         thread.join()
 
 
-def main(argv=True):
+def main(argv: Sequence[str] | str | bool | None = True) -> int:
     import kwconf
 
     class Config(kwconf.Config):
-        upstream = kwconf.Value(None, required=True)
-        bind = kwconf.Value("0.0.0.0")
-        port = kwconf.Value(8080, type=int)
+        upstream: str = kwconf.Value(required=True, parser=str)
+        bind: str = kwconf.Value("0.0.0.0", parser=str)
+        port: int = kwconf.Value(8080, type=int)
 
     args = Config.cli(argv=argv, strict=True, special_options=False)
-    with relay(cast(str, args.upstream), args.bind, args.port):
+    with relay(args.upstream, args.bind, args.port):
         threading.Event().wait()
     return 0
 

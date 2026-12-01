@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Iterator
 
 from magnet_evals.artifacts import RunBundle
 from magnet_evals.contracts import (
@@ -17,7 +18,7 @@ def load_run(path: str | Path, *, verify_checksums: bool = True) -> RunBundle:
     return RunBundle.load(path, verify_checksums=verify_checksums)
 
 
-def iter_metrics(run: RunBundle):
+def iter_metrics(run: RunBundle) -> Iterator[MetricRecord]:
     for record in run.result.records:
         yield from record.metrics
 

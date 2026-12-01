@@ -4,6 +4,7 @@ import asyncio
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Sequence, TypeVar, cast
 
 import kwconf
 
@@ -25,6 +26,7 @@ from magnet_evals.runner import (
     run_evaluation,
     validate_request,
 )
+from magnet_evals.store import ResultStore
 
 
 def _load_request(path: Path) -> EvaluationRequest:
@@ -82,7 +84,7 @@ def _backends(as_json: bool) -> int:
     return 0
 
 
-def _phase1_probe(args) -> int:
+def _phase1_probe(args: Phase1ProbeCLI) -> int:
     records = probe_all_engine_imports()
     records.extend(probe_all_api_surfaces())
     for engine, path in _parse_checkouts(list(args.checkout or [])).items():
@@ -125,7 +127,7 @@ def _resolve(path: Path, output: Path | None, worker_python: str | None = None) 
     return 0
 
 
-def _ensure(args) -> int:
+def _ensure(args: EnsureCLI) -> int:
     outcome = ensure_evaluation(
         _load_request(Path(args.request)),
         args.store,
@@ -147,7 +149,7 @@ def _ensure(args) -> int:
     return 0 if outcome.run.result.status == 'succeeded' else 2
 
 
-def _run(args) -> int:
+def _run(args: RunCLI) -> int:
     request = _load_request(Path(args.request))
     context = ExecutionContext(
         output_dir=Path(args.output),
@@ -159,7 +161,7 @@ def _run(args) -> int:
     return 0 if bundle.result.status == 'succeeded' else 2
 
 
-def _import_native(args) -> int:
+def _import_native(args: ImportNativeCLI) -> int:
     request = _load_request(Path(args.request))
     context = ExecutionContext(output_dir=Path(args.output), worker_python=args.worker_python)
     bundle = import_evaluation(
@@ -169,7 +171,7 @@ def _import_native(args) -> int:
     return 0 if bundle.result.status == 'succeeded' else 2
 
 
-def _show(args) -> int:
+def _show(args: ShowCLI) -> int:
     bundle = load_run(args.run_dir, verify_checksums=not args.no_verify)
     payload = {
         'path': str(bundle.path),
@@ -185,73 +187,81 @@ def _show(args) -> int:
     return 0
 
 
-def _cli_args(cls, argv, kwargs):
-    return cls.cli(argv=argv, data=kwargs, strict=True, special_options=False)
+_ConfigT = TypeVar('_ConfigT', bound=kwconf.Config)
+
+
+def _cli_args(
+    cls: type[_ConfigT], argv: Sequence[str] | str | bool | None, kwargs: dict[str, Any],
+) -> _ConfigT:
+    # kwconf 0.12.0 declares the return as Config, even for a subclass.
+    config_cls = cast(type[kwconf.Config], cls)
+    config = config_cls.cli(argv=argv, data=kwargs, strict=True, special_options=False)
+    return cast(_ConfigT, config)
 
 
 class Phase1StatusCLI(kwconf.Config):
     """Show the refined phase-1 checklist."""
 
-    emit_json = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
+    emit_json: bool = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _phase1_status(_cli_args(cls, argv, kwargs).emit_json)
 
 
 class Phase1ProbeCLI(kwconf.Config):
     """Capture local package/source facts without executing native evaluations."""
 
-    checkout = kwconf.Value(
+    checkout: Sequence[str] | None = kwconf.Value(
         [], nargs='*', parser=str,
         help='Upstream checkouts to inspect, as ENGINE=PATH (several may follow one --checkout).',
     )
-    output = kwconf.Value(None, parser=str, help='Write a JSON probe report here.')
+    output: str | Path | None = kwconf.Value(None, parser=str, help='Write a JSON probe report here.')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _phase1_probe(_cli_args(cls, argv, kwargs))
 
 
 class EnginesCLI(kwconf.Config):
     """Show phase-1 engine research metadata."""
 
-    emit_json = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
+    emit_json: bool = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _engines(_cli_args(cls, argv, kwargs).emit_json)
 
 
 class BackendsCLI(kwconf.Config):
     """Show implemented lazy backend adapters."""
 
-    emit_json = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
+    emit_json: bool = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _backends(_cli_args(cls, argv, kwargs).emit_json)
 
 
 class ValidateCLI(kwconf.Config):
     """Statically validate a request without importing the native engine."""
 
-    request = kwconf.Value(None, position=1, required=True, parser=str, help='Request JSON file.')
+    request: str | Path = kwconf.Value(position=1, required=True, parser=str, help='Request JSON file.')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _validate(Path(_cli_args(cls, argv, kwargs).request))
 
 
 class ResolveCLI(kwconf.Config):
     """Resolve a request in the native engine environment and print its identity."""
 
-    request = kwconf.Value(None, position=1, required=True, parser=str, help='Request JSON file.')
-    output = kwconf.Value(None, parser=str, help='Write the resolved request here.')
-    worker_python = kwconf.Value(None, parser=str, help='Resolve inside this engine interpreter.')
+    request: str | Path = kwconf.Value(position=1, required=True, parser=str, help='Request JSON file.')
+    output: str | Path | None = kwconf.Value(None, parser=str, help='Write the resolved request here.')
+    worker_python: str | None = kwconf.Value(None, parser=str, help='Resolve inside this engine interpreter.')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         args = _cli_args(cls, argv, kwargs)
         output = None if args.output is None else Path(args.output)
         return _resolve(Path(args.request), output, args.worker_python)
@@ -260,59 +270,59 @@ class ResolveCLI(kwconf.Config):
 class EnsureCLI(kwconf.Config):
     """Reuse a validated stored result, or import/execute and publish one."""
 
-    request = kwconf.Value(None, position=1, required=True, parser=str, help='Request JSON file.')
-    store = kwconf.Value(None, required=True, parser=str, help='Result store directory.')
-    worker_python = kwconf.Value(None, parser=str, help='Engine worker interpreter.')
-    timeout = kwconf.Value(None, type=float, help='Execution timeout in seconds.')
-    import_source = kwconf.Value(None, parser=str, help='Import these native artifacts instead of executing.')
-    allow_external_symlinks = kwconf.Value(
+    request: str | Path = kwconf.Value(position=1, required=True, parser=str, help='Request JSON file.')
+    store: str | Path | ResultStore = kwconf.Value(required=True, parser=str, help='Result store directory.')
+    worker_python: str | None = kwconf.Value(None, parser=str, help='Engine worker interpreter.')
+    timeout: float | None = kwconf.Value(None, type=float, help='Execution timeout in seconds.')
+    import_source: str | Path | None = kwconf.Value(None, parser=str, help='Import these native artifacts instead of executing.')
+    allow_external_symlinks: bool = kwconf.Value(
         False, isflag=True, help='Follow symlinks leaving the import source (trusted sources only).',
     )
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _ensure(_cli_args(cls, argv, kwargs))
 
 
 class RunCLI(kwconf.Config):
     """Execute a request and atomically publish a run bundle."""
 
-    request = kwconf.Value(None, position=1, required=True, parser=str, help='Request JSON file.')
-    output = kwconf.Value(None, required=True, parser=str, help='Run bundle directory to publish.')
-    worker_python = kwconf.Value(None, parser=str, help='Engine worker interpreter.')
-    timeout = kwconf.Value(None, type=float, help='Execution timeout in seconds.')
+    request: str | Path = kwconf.Value(position=1, required=True, parser=str, help='Request JSON file.')
+    output: str | Path = kwconf.Value(required=True, parser=str, help='Run bundle directory to publish.')
+    worker_python: str | None = kwconf.Value(None, parser=str, help='Engine worker interpreter.')
+    timeout: float | None = kwconf.Value(None, type=float, help='Execution timeout in seconds.')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _run(_cli_args(cls, argv, kwargs))
 
 
 class ImportNativeCLI(kwconf.Config):
     """Import native engine artifacts into an engine-free run bundle."""
 
-    request = kwconf.Value(None, position=1, required=True, parser=str, help='Request JSON file.')
-    source = kwconf.Value(None, position=2, required=True, parser=str, help='Native artifacts to import.')
-    output = kwconf.Value(None, required=True, parser=str, help='Run bundle directory to publish.')
-    worker_python = kwconf.Value(
+    request: str | Path = kwconf.Value(position=1, required=True, parser=str, help='Request JSON file.')
+    source: str | Path = kwconf.Value(position=2, required=True, parser=str, help='Native artifacts to import.')
+    output: str | Path = kwconf.Value(required=True, parser=str, help='Run bundle directory to publish.')
+    worker_python: str | None = kwconf.Value(
         None, parser=str, help='Resolve and read native artifacts in this engine interpreter.',
     )
-    allow_external_symlinks = kwconf.Value(
+    allow_external_symlinks: bool = kwconf.Value(
         False, isflag=True, help='Follow symlinks leaving the import source (trusted sources only).',
     )
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _import_native(_cli_args(cls, argv, kwargs))
 
 
 class ShowCLI(kwconf.Config):
     """Inspect a published run without engine dependencies."""
 
-    run_dir = kwconf.Value(None, position=1, required=True, parser=str, help='Run bundle directory.')
-    no_verify = kwconf.Value(False, isflag=True, help='Skip checksum verification.')
+    run_dir: str | Path = kwconf.Value(position=1, required=True, parser=str, help='Run bundle directory.')
+    no_verify: bool = kwconf.Value(False, isflag=True, help='Skip checksum verification.')
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         return _show(_cli_args(cls, argv, kwargs))
 
 
@@ -325,11 +335,11 @@ class AiqMagnetEvalsCLI(kwconf.ModalCLI):
 
 class ExportPredictionsCLI(kwconf.Config):
     """Export captured Inspect patches into official SWE-bench JSONL."""
-    run_dir = kwconf.Value(None, position=1, required=True, parser=str)
-    output = kwconf.Value(None, required=True, parser=str)
+    run_dir: str | Path = kwconf.Value(position=1, required=True, parser=str)
+    output: str | Path = kwconf.Value(required=True, parser=str)
 
     @classmethod
-    def main(cls, argv=True, **kwargs) -> int:
+    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
         from magnet_evals.benchmarks.swe_bench_verified import export_predictions
         args = _cli_args(cls, argv, kwargs)
         print(export_predictions(args.run_dir, args.output))

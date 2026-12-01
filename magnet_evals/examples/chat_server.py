@@ -62,7 +62,7 @@ def _handler(tool_name: str) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, format, *args):
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
     return DeterministicChatHandler
@@ -82,7 +82,7 @@ def chat_server(tool_name: str = DEFAULT_TOOL, port: int = 0) -> Generator[int, 
         thread.join()
 
 
-def _cli_class():
+def main(argv: list[str] | None = None) -> int:
     # kwconf is imported only for the CLI: engine environments import this
     # module for chat_server() without it.
     import kwconf
@@ -92,16 +92,11 @@ def _cli_class():
 
         __prog__ = 'python -m magnet_evals.examples.chat_server'
 
-        port_file = kwconf.Value(None, parser=str, help='Write the bound port here once serving.')
-        port = kwconf.Value(0, type=int, help='Port to bind (0 picks a free one).')
-        tool_name = kwconf.Value(DEFAULT_TOOL, parser=str, help='Tool the first reply asks to call.')
+        port_file: str | None = kwconf.Value(None, parser=str, help='Write the bound port here once serving.')
+        port: int = kwconf.Value(0, type=int, help='Port to bind (0 picks a free one).')
+        tool_name: str = kwconf.Value(DEFAULT_TOOL, parser=str, help='Tool the first reply asks to call.')
 
-    return ChatServerCLI
-
-
-def main(argv: list[str] | None = None) -> int:
-    cls = _cli_class()
-    args = cls.cli(argv=True if argv is None else argv, strict=True, special_options=False)
+    args = ChatServerCLI.cli(argv=True if argv is None else argv, strict=True, special_options=False)
     with chat_server(args.tool_name, args.port) as port:
         if args.port_file is not None:
             Path(args.port_file).write_text(str(port))

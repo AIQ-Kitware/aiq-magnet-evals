@@ -7,11 +7,22 @@ and a primary model ``{"model": "local", "provider": "aiq_example"}``.
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import Sample
-from inspect_ai.model import ModelAPI, ModelOutput, modelapi
+from inspect_ai.model import (
+    ChatMessage,
+    GenerateConfig,
+    ModelAPI,
+    ModelOutput,
+    modelapi,
+)
 from inspect_ai.scorer import includes, match
 from inspect_ai.solver import generate, use_tools
-from inspect_ai.tool import tool
-from inspect_ai.util import ComposeConfig, ComposeService, sandbox
+from inspect_ai.tool import Tool, ToolChoice, ToolInfo, tool
+from inspect_ai.util import (
+    ComposeConfig,
+    ComposeService,
+    SandboxEnvironmentSpec,
+    sandbox,
+)
 
 #: The Docker sandbox image, pinned by digest. It is defined in this module's
 #: source, so the measurement identity (which hashes the task source) changes
@@ -25,7 +36,10 @@ DOCKER_SANDBOX_IMAGE = (
 class ExampleModel(ModelAPI):
     """Calls the first offered tool once with ``value=2``, then answers "4"."""
 
-    async def generate(self, input, tools, tool_choice, config):
+    async def generate(
+        self, input: list[ChatMessage], tools: list[ToolInfo],
+        tool_choice: ToolChoice, config: GenerateConfig,
+    ) -> ModelOutput:
         del tool_choice, config
         if tools and not any(message.role == "tool" for message in input):
             return ModelOutput.for_tool_call(
@@ -37,7 +51,7 @@ class ExampleModel(ModelAPI):
 
 
 @tool
-def aiq_example_double():
+def aiq_example_double() -> Tool:
     async def execute(value: int) -> str:
         """Double an integer value.
 
@@ -50,7 +64,7 @@ def aiq_example_double():
 
 
 @tool
-def aiq_example_sandbox_double():
+def aiq_example_sandbox_double() -> Tool:
     async def execute(value: int) -> str:
         """Double an integer inside the sandbox.
 
@@ -64,7 +78,7 @@ def aiq_example_sandbox_double():
 
 
 @task
-def generation():
+def generation() -> Task:
     """Scored generation with two native scorers."""
     return Task(
         dataset=[Sample(input="Two plus two?", target="4")],
@@ -74,7 +88,7 @@ def generation():
 
 
 @task
-def tool_task():
+def tool_task() -> Task:
     """A multi-turn solver that really calls a tool before answering."""
     return Task(
         dataset=[Sample(input="Use aiq_example_double on two.", target="4")],
@@ -84,7 +98,7 @@ def tool_task():
 
 
 @task
-def sandbox_task():
+def sandbox_task() -> Task:
     """A tool that executes inside Inspect's ``local`` sandbox."""
     return Task(
         dataset=[Sample(input="Use aiq_example_sandbox_double on two.", target="4")],
@@ -95,7 +109,7 @@ def sandbox_task():
 
 
 @task
-def docker_sandbox_task():
+def docker_sandbox_task() -> Task:
     """The same tool, executing inside a Docker container (opt-in; needs Docker).
 
     The container has no network and no host mounts; Inspect creates it for
@@ -112,5 +126,5 @@ def docker_sandbox_task():
         dataset=[Sample(input="Use aiq_example_sandbox_double on two.", target="4")],
         solver=[use_tools(aiq_example_sandbox_double()), generate()],
         scorer=match(),
-        sandbox=("docker", compose),
+        sandbox=SandboxEnvironmentSpec(type="docker", config=compose),
     )

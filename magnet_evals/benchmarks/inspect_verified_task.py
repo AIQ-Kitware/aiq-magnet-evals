@@ -8,8 +8,15 @@ from __future__ import annotations
 
 import importlib
 import re
+from typing import TYPE_CHECKING, Any, Callable, Mapping, cast
 
 from magnet_evals.errors import RequestValidationError
+
+if TYPE_CHECKING:
+    from inspect_ai import Task
+    from inspect_ai.dataset import Sample
+    from inspect_ai.solver import Generate, Solver, TaskState
+    from inspect_ai.util import SandboxEnvironmentSpec
 
 AGENT_PROTOCOLS = ('upstream', 'minimal-edit/v1')
 MINIMAL_EDIT_INSTRUCTIONS = """Working rules for this attempt:
@@ -39,7 +46,9 @@ MINIMAL_EDIT_ENV = {
 }
 
 
-def verified_sandbox_environment(repo, *, clean_repository=True, agent_protocol='upstream'):
+def verified_sandbox_environment(
+    repo: str | None, *, clean_repository: bool = True, agent_protocol: str = 'upstream',
+) -> dict[str, str]:
     environment = dict(MINIMAL_EDIT_ENV) if agent_protocol == 'minimal-edit/v1' else {}
     if clean_repository and repo == 'sphinx-doc/sphinx':
         # git-reset-clean/v1 removes the image's tracked tox.ini pre-install
@@ -50,8 +59,11 @@ def verified_sandbox_environment(repo, *, clean_repository=True, agent_protocol=
     return environment
 
 
-def _verified_task(*, instance_ids, images, solver='agent', tool_timeout=210,
-                   clean_repository=True, agent_protocol='upstream', sandbox_owner=None):
+def _verified_task(
+    *, instance_ids: list[str], images: Mapping[str, str], solver: str = 'agent',
+    tool_timeout: int = 210, clean_repository: bool = True,
+    agent_protocol: str = 'upstream', sandbox_owner: str | None = None,
+) -> Task:
     if agent_protocol not in AGENT_PROTOCOLS:
         raise RequestValidationError(f'unknown Verified agent_protocol: {agent_protocol!r}')
     if agent_protocol != 'upstream' and solver != 'agent':
@@ -76,15 +88,16 @@ def _verified_task(*, instance_ids, images, solver='agent', tool_timeout=210,
     if not isinstance(clean_repository, bool):
         raise RequestValidationError('Verified clean_repository must be a boolean')
 
-    def sandbox_config(sandbox_type, sample):
+    def sandbox_config(sandbox_type: str, sample: Sample) -> SandboxEnvironmentSpec:
         # Same upstream service configuration, using public ComposeConfig so
         # concurrent jobs cannot overwrite a shared per-instance cache file.
-        image = images.get(str(sample.id), sample.metadata['image_name'])
-        sample.metadata['image_name'] = image
-        service = {
+        metadata = cast(dict[str, Any], sample.metadata)
+        image = images.get(str(sample.id), metadata['image_name'])
+        metadata['image_name'] = image
+        service: dict[str, Any] = {
             'image': image, 'command': 'sleep infinity', 'working_dir': '/testbed',
             'network_mode': 'none'}
-        environment = verified_sandbox_environment(sample.metadata.get('repo'),
+        environment = verified_sandbox_environment(metadata.get('repo'),
             clean_repository=clean_repository, agent_protocol=agent_protocol)
         if sandbox_owner:
             environment.update(AIQ_EVAL_OWNER=sandbox_owner, AIQ_EVAL_INSTANCE=str(sample.id))
@@ -122,15 +135,15 @@ def _verified_task(*, instance_ids, images, solver='agent', tool_timeout=210,
         task.solver = upstream.swe_bench_oracle_solver()
     elif solver == 'nop':
         @native_solver
-        def noop():
-            async def solve(state, generate):
+        def noop() -> Solver:
+            async def solve(state: TaskState, generate: Generate) -> TaskState:
                 return state
             return solve
         task.solver = noop()
     return task
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> Callable[..., Task]:
     if name == 'verified_task':
         # Register only when the native worker resolves this attribute. Merely
         # importing the module remains possible without Inspect installed.
