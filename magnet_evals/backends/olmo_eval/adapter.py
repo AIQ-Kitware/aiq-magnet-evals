@@ -14,7 +14,7 @@ import traceback
 from dataclasses import fields, is_dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, NotRequired, TypedDict
 
 from magnet_evals.backends.olmo_eval.normalize import (
     attach_prediction_files,
@@ -37,7 +37,7 @@ from magnet_evals.errors import (
     RequestValidationError,
 )
 from magnet_evals.identity import adapter_source_digest, build_measurement_identity
-from magnet_evals.jsonutil import normalize_json_object, sha256_file
+from magnet_evals.jsonutil import JSONValue, normalize_json_object, sha256_file
 from magnet_evals.probes.source import verify_engine_revision
 
 # 0.2.0: native phase-1 fixes (worker registration, task paths, coverage of
@@ -103,7 +103,18 @@ def _native_symbols() -> tuple[Any, Any, Any, Any, Any]:
     return harness_cls, runner_cls, sampling_cls, task_config_cls, expand_tasks
 
 
-def _merge_native_config(request: EvaluationRequest) -> dict[str, Any]:
+class _OlmoNativeConfig(TypedDict):
+    harness_config: dict[str, JSONValue]
+    task_specs: list[str]
+    task_overrides: dict[str, dict[str, JSONValue]]
+    save_predictions: bool
+    save_requests: bool
+    shuffle_seed: int
+    task_modules: list[str]
+    resolved_task_specs: NotRequired[list[str]]
+
+
+def _merge_native_config(request: EvaluationRequest) -> _OlmoNativeConfig:
     options = dict(request.engine_options)
     unknown = set(options) - _ALLOWED_ENGINE_OPTIONS
     if unknown:
@@ -345,11 +356,8 @@ class OlmoEvalBackend:
                 f'OLMo task/suite {request.task!r} resolved to no native tasks'
             )
 
-        native_config = {
-            **native_config,
-            'harness_config': canonical_harness,
-            'resolved_task_specs': expanded,
-        }
+        native_config['harness_config'] = canonical_harness
+        native_config['resolved_task_specs'] = expanded
         engine_version = _distribution_version()
         engine_revision, revision_facts, revision_reasons = verify_engine_revision(
             request.engine_options.get('upstream_revision'),

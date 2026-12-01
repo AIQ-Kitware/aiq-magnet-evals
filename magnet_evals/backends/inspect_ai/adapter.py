@@ -1,9 +1,8 @@
 """Inspect AI adapter using only the public evaluation and log APIs.
 
-The adapter targets the public surface documented for Inspect 0.3.272. It is
-experimental until the native phase-4 acceptance smokes are recorded. Native
-imports remain lazy so core :mod:`magnet_evals` and published run readers do not
-require Inspect.
+The adapter targets the public surface tested at Inspect 0.3.272. Native
+imports remain lazy so core :mod:`magnet_evals` and published run readers
+can work without Inspect.
 """
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ import re
 import sys
 import traceback
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Sequence, TypedDict
 
 from magnet_evals.backends.inspect_ai.normalize import (
     native_log_model,
@@ -37,7 +36,7 @@ from magnet_evals.errors import (
     RequestValidationError,
 )
 from magnet_evals.identity import adapter_source_digest, build_measurement_identity
-from magnet_evals.jsonutil import normalize_json_object, sha256_file
+from magnet_evals.jsonutil import JSONValue, normalize_json_object, sha256_file
 from magnet_evals.probes.source import verify_engine_revision
 
 # 0.2.0: native phase-1 fixes (worker registration, task paths, coverage of
@@ -222,7 +221,19 @@ def _role_endpoints(context: ExecutionContext, model_roles: dict[str, str]) -> d
     return endpoints
 
 
-def _merge_native_config(request: EvaluationRequest) -> dict[str, Any]:
+class _InspectNativeConfig(TypedDict):
+    task_reference: str
+    task_args: dict[str, JSONValue]
+    model: str
+    model_base_url: JSONValue
+    model_args: dict[str, JSONValue]
+    model_roles: dict[str, str]
+    eval_options: dict[str, JSONValue]
+    log_format: str
+    registration_modules: list[str]
+
+
+def _merge_native_config(request: EvaluationRequest) -> _InspectNativeConfig:
     options = dict(request.engine_options)
     unknown = set(options) - _ALLOWED_ENGINE_OPTIONS
     if unknown:
