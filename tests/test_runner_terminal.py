@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 
 import pytest
 
@@ -126,6 +127,41 @@ def test_cancellation_publishes_cancelled_attempt_and_propagates(monkeypatch, tm
     assert bundle.result.status == 'cancelled'
     assert not bundle.complete
     assert (destination / ATTEMPT_TERMINAL).is_file()
+
+
+def test_import_cancellation_keeps_staging_until_copy_finishes(monkeypatch, tmp_path):
+    destination = tmp_path / 'imported-run'
+
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        started = loop.create_future()
+        release = threading.Event()
+
+        def copy_snapshot(source, staging, **kwargs):
+            loop.call_soon_threadsafe(started.set_result, staging)
+            if not release.wait(timeout=5):
+                raise TimeoutError('test did not release the copy thread')
+            (staging / 'last-file').write_text('copied')
+            return staging, {}
+
+        monkeypatch.setattr(runner_mod, 'snapshot_native_source', copy_snapshot)
+        task = asyncio.create_task(runner_mod.import_evaluation_async(
+            make_resolved(), tmp_path, ExecutionContext(output_dir=destination),
+        ))
+        try:
+            staging = await asyncio.wait_for(started, timeout=5)
+            task.cancel()
+            await asyncio.sleep(0)
+            assert staging.is_dir()
+            assert not task.done()
+        finally:
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert not staging.exists()
+        assert not destination.exists()
+
+    asyncio.run(scenario())
 
 
 def test_missing_required_secret_fails_before_execution(monkeypatch, tmp_path):

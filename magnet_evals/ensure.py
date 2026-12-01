@@ -27,8 +27,9 @@ import asyncio
 import contextlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import AsyncGenerator, Callable, Literal, Mapping, TypedDict, Unpack
+from typing import AsyncGenerator, Literal, Mapping, TypedDict, Unpack
 
+from magnet_evals._async import finish_in_thread
 from magnet_evals.artifacts import RunBundle, native_source_identity
 from magnet_evals.contracts import (
     EvaluationRequest,
@@ -151,7 +152,8 @@ async def ensure_evaluation_async(
         attempt = await run_evaluation_async(resolved, _attempt_context(base, store, resolved))
         run = attempt
         if attempt.result.status == 'succeeded':
-            run = await _finish_in_thread(store.promote, attempt)
+            # Keep the lock until publication finishes, including on cancellation.
+            run = await finish_in_thread(store.promote, attempt)
     return EnsureOutcome('executed', run, resolved, attempt, decision.reason, waited=waited)
 
 
@@ -197,7 +199,7 @@ async def _ensure_import(
             # Only the import slot: an import never becomes the canonical
             # (executed) result of the measurement, because native artifacts
             # cannot prove the request's task/data/model revisions (ADR-0012).
-            run = await _finish_in_thread(store.promote_import, attempt)
+            run = await finish_in_thread(store.promote_import, attempt)
     return EnsureOutcome('imported', run, resolved, attempt, decision.reason, source_identity, lock.waited)
 
 
@@ -209,26 +211,6 @@ async def _held_or_acquire(store: ResultStore, lock_held: bool, digest: str) -> 
         return
     async with store.acquisition_lock(digest) as lock:
         yield lock.waited
-
-
-async def _finish_in_thread(func: Callable[[RunBundle], RunBundle], attempt: RunBundle) -> RunBundle:
-    """Run a publication step to completion even if the caller is cancelled.
-
-    Publication runs in a thread that cancellation cannot stop. Returning
-    early would release the acquisition lock while the thread is still
-    publishing, and a waiter would then find nothing and execute again. On
-    cancellation, wait for the thread, then re-raise.
-    """
-    task = asyncio.ensure_future(asyncio.to_thread(func, attempt))
-    try:
-        return await asyncio.shield(task)
-    except asyncio.CancelledError:
-        while not task.done():
-            try:
-                await asyncio.wait({task})
-            except asyncio.CancelledError:
-                continue
-        raise
 
 
 def _attempt_context(base: ExecutionContext, store: ResultStore, resolved: ResolvedEvaluation) -> ExecutionContext:

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from magnet_evals import errors as errors_module
+from magnet_evals._async import finish_in_thread
 from magnet_evals.artifacts import (
     RunBundle,
     copy_native_tree,
@@ -600,11 +601,12 @@ async def import_evaluation_async(
     context.output_dir.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix='.aiq-evals-import-', dir=context.output_dir.parent))
     try:
-        snapshot, link_notes = await asyncio.to_thread(
+        # On cancellation, let the thread finish using staging before cleanup.
+        snapshot, link_notes = await finish_in_thread(
             snapshot_native_source, source_path, staging, allow_external_symlinks=allow_external_symlinks,
         )
         if expected_native_identity is not None:
-            actual = await asyncio.to_thread(native_source_identity, snapshot)
+            actual = await finish_in_thread(native_source_identity, snapshot)
             if actual != expected_native_identity:
                 raise errors_module.ImportIdentityMismatch(
                     f'native artifacts at {source_path} have content identity {actual}, '
