@@ -25,6 +25,21 @@ def test_probe_json(capsys):
     assert len(data['records']) >= 6
 
 
+def test_resolve_reports_unknown_engine_on_stderr(tmp_path, capsys):
+    request = tmp_path / 'request.json'
+    request.write_text(json.dumps({
+        'engine': 'unregistered-engine',
+        'task': 'example',
+        'models': [{'role': 'primary', 'model': 'example'}],
+    }))
+
+    assert main(['resolve', str(request)]) == 1
+    out, err = capsys.readouterr()
+    assert out == ''
+    assert err.startswith("aiq-magnet-evals: unknown evaluation engine 'unregistered-engine'")
+    assert 'Traceback' not in err
+
+
 def test_config_annotations_accept_programmatic_values(tmp_path: Path) -> None:
     request = tmp_path / 'request.json'
     output = tmp_path / 'resolved.json'

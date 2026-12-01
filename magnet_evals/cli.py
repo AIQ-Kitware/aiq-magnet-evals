@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence, TypeVar, cast
@@ -13,6 +14,7 @@ from magnet_evals.backends.registry import registrations
 from magnet_evals.contracts import EvaluationRequest, ExecutionContext
 from magnet_evals.engines import ENGINE_SPECS
 from magnet_evals.ensure import ensure_evaluation
+from magnet_evals.errors import AiqEvalsError, RequestValidationError
 from magnet_evals.outputs import load_run
 from magnet_evals.phase1 import PHASE1_TASKS
 from magnet_evals.probes.api_surface import probe_all_api_surfaces
@@ -30,10 +32,16 @@ from magnet_evals.store import ResultStore
 
 
 def _load_request(path: Path) -> EvaluationRequest:
-    data = json.loads(path.read_text())
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as ex:
+        raise RequestValidationError(f'cannot read request {path}: {ex}') from ex
     if not isinstance(data, dict):
-        raise SystemExit(f'request must be a JSON object: {path}')
-    return EvaluationRequest.from_dict(data)
+        raise RequestValidationError(f'request must be a JSON object: {path}')
+    try:
+        return EvaluationRequest.from_dict(data)
+    except (KeyError, TypeError, ValueError) as ex:
+        raise RequestValidationError(f'invalid request {path}: {ex}') from ex
 
 
 def _parse_checkouts(values: list[str]) -> dict[str, str]:
@@ -181,6 +189,7 @@ def _show(args: ShowCLI) -> int:
         'measurement_identity': bundle.resolved.identity.to_dict(),
         'records': [record.to_dict() for record in bundle.result.records],
         'sample_count': len(bundle.result.samples),
+        'diagnostics': dict(bundle.result.diagnostics),
         'manifest': dict(bundle.manifest),
     }
     print(json.dumps(payload, indent=2, sort_keys=True))
@@ -371,4 +380,8 @@ for _command, _cli in (
 
 def main(argv: list[str] | None = None) -> int:
     """Console entry point (``aiq-magnet-evals``); returns the exit status."""
-    return AiqMagnetEvalsCLI.main(argv=argv)
+    try:
+        return AiqMagnetEvalsCLI.main(argv=argv)
+    except AiqEvalsError as ex:
+        print(f'aiq-magnet-evals: {ex}', file=sys.stderr)
+        return 1

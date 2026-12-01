@@ -49,31 +49,33 @@ Built with kwconf (`aiq-magnet-evals <command> --help`). Options accept
 | `import-native REQUEST SOURCE --output DIR [--worker-python PY] [--allow-external-symlinks]` | Import native artifacts |
 | `show RUN_DIR [--no-verify]` | Inspect a bundle without engines |
 | `backends`, `engines`, `phase1-status`, `phase1-probe` | Introspection |
+| `swebench export-predictions RUN_DIR --output FILE` | Export retained Inspect patches for the official SWE-bench grader |
 
-Exit status is 0 on success. `ensure`, `run`, and `import-native` return 2
-when the published result is not `succeeded`.
+Exit status is 0 on success. Expected request, engine, and artifact errors
+print a message to stderr and return 1. `ensure`, `run`, and `import-native`
+return 2 when the published result is not `succeeded`. Use `show` on the
+bundle path to read its saved diagnostics.
 
 ## Request (schema 1)
 
 ```json
-{"schema_version": 1, "engine": "helm|olmo_eval|inspect_ai", "task": "...",
+{"schema_version": 1, "engine": "helm|olmo_eval|inspect_ai|harbor", "task": "...",
  "task_revision": "...|null", "data_revision": "...|null",
  "models": [{"role": "primary", "model": "...", "provider": "...|null",
              "revision": "...|null", "cache_token": "...|null", "provider_options": {}}],
  "task_options": {}, "generation": {}, "engine_options": {"required_secrets": ["NAME"]}}
 ```
 
-Secrets: values come from `ExecutionContext.env` or, for names declared in
-`required_secrets`, the inherited environment. Declared secrets are checked
-before any resolution code runs, and every such value of 8 characters or more
-is scrubbed from logs and published results.
+Secret values come from `ExecutionContext.env` or, for names declared in
+`required_secrets`, the inherited environment. A direct run checks declared
+secrets before native resolution or execution. `ensure` checks them when it
+needs to execute. Reuse and native import can proceed without the values. Values
+of 8 characters or more are scrubbed from worker logs and normalized results.
 
 Identity is reusable only when the task is pinned (`task_revision` or a
 hashed source), `data_revision` is set, every model has a `revision` or
 `cache_token`, and the engine revision/version is known and verified. Otherwise
 `unknown_reasons` explains why, and `ensure` always executes.
-
-Engine options:
 
 - **HELM:** `task` is a run entry without `model=`; `task_options` accepts
   `max_eval_instances` and `num_train_trials`; `engine_options.plugins` takes
@@ -82,6 +84,12 @@ Engine options:
   save flags.
 - **Inspect:** `eval_options`, `registration_modules`, `log_format`, and
   `upstream_revision`. `provider_options.base_url` becomes `model_base_url`.
+- **Harbor:** `task` is a `path:` reference to a local task collection.
+  `task_options` accepts `task_ids`, `agent`, `n_attempts`, and `n_concurrent`.
+  Set `task_options.endpoint_location` to `sandbox` for installed agents or
+  `host` for agents whose model client runs in the worker. The
+  [synthetic oracle request](../examples/harbor_synthetic_request.json) uses
+  a checkout-relative task path and needs a Docker daemon.
 
 ## Run bundle (manifest schema 1)
 

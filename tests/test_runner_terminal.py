@@ -1,9 +1,11 @@
 import asyncio
+import json
 
 import pytest
 
 from magnet_evals import runner as runner_mod
 from magnet_evals.artifacts import ATTEMPT_TERMINAL, RUN_COMPLETE, RunBundle
+from magnet_evals.cli import main
 from magnet_evals.contracts import (
     EvaluationRequest,
     ExecutionContext,
@@ -36,7 +38,7 @@ def make_resolved():
     )
 
 
-def test_execution_error_publishes_failed_terminal_bundle(monkeypatch, tmp_path):
+def test_execution_error_publishes_failed_terminal_bundle(monkeypatch, tmp_path, capsys):
     resolved = make_resolved()
 
     async def fail(*args, **kwargs):
@@ -55,6 +57,10 @@ def test_execution_error_publishes_failed_terminal_bundle(monkeypatch, tmp_path)
     assert not (destination / RUN_COMPLETE).exists()
     assert 'TOKEN-VALUE' not in (destination / 'results.json').read_text()
     assert '<redacted:TOKEN>' in bundle.result.diagnostics['runner_error']
+    assert main(['show', str(destination)]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown['status'] == 'failed'
+    assert shown['diagnostics'] == bundle.result.diagnostics
 
 
 def test_adapter_diagnostics_quoting_a_secret_are_redacted(monkeypatch, tmp_path):
