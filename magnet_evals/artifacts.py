@@ -72,6 +72,18 @@ def native_artifact_identity(refs: tuple[ArtifactReference, ...] | list[Artifact
     return sha256_json([ref.to_dict() for ref in refs])
 
 
+def _normalized_artifact_identity(
+    resolved: ResolvedEvaluation, result: EvaluationResult, native_identity: str,
+) -> str:
+    return sha256_json({
+        'measurement_identity': resolved.identity.digest,
+        'adapter_version': resolved.adapter_version,
+        'result_schema_version': result.schema_version,
+        'native_artifact_identity': native_identity,
+        'result': result.to_dict(),
+    })
+
+
 def native_source_identity(source: str | Path, *, allow_external_symlinks: bool = False) -> str:
     """Content identity of a native artifact source, before importing it.
 
@@ -151,15 +163,7 @@ class RunBundle:
             native_identity = native_artifact_identity(refs)
             if manifest.get('native_artifact_identity') != native_identity:
                 raise ArtifactError('native artifact identity does not match manifest inventory')
-            normalized_identity = sha256_json(
-                {
-                    'measurement_identity': resolved.identity.digest,
-                    'adapter_version': resolved.adapter_version,
-                    'result_schema_version': result.schema_version,
-                    'native_artifact_identity': native_identity,
-                    'result': result.to_dict(),
-                }
-            )
+            normalized_identity = _normalized_artifact_identity(resolved, result, native_identity)
             if manifest.get('normalized_artifact_identity') != normalized_identity:
                 raise ArtifactError('normalized artifact identity does not match result payload')
         return cls(root, resolved, result, manifest, attempt)
@@ -298,15 +302,7 @@ def publish_run(
         attempt.update(dict(attempt_metadata or {}))
         _write_json(staging / 'attempt.json', attempt)
         native_identity = native_artifact_identity(native_refs)
-        normalized_artifact_identity = sha256_json(
-            {
-                'measurement_identity': resolved.identity.digest,
-                'adapter_version': resolved.adapter_version,
-                'result_schema_version': result.schema_version,
-                'native_artifact_identity': native_identity,
-                'result': result.to_dict(),
-            }
-        )
+        normalized_identity = _normalized_artifact_identity(resolved, result, native_identity)
         manifest: dict[str, JSONValue] = {
             'schema_version': MANIFEST_SCHEMA_VERSION,
             'engine': result.engine,
@@ -318,7 +314,7 @@ def publish_run(
             'request_schema_version': resolved.request.schema_version,
             'native_artifacts': [ref.to_dict() for ref in native_refs],
             'native_artifact_identity': native_identity,
-            'normalized_artifact_identity': normalized_artifact_identity,
+            'normalized_artifact_identity': normalized_identity,
             # Integrity of the bundle's own metadata files (optional when
             # loading: older bundles without it still load).
             'metadata_checksums': {

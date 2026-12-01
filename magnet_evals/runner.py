@@ -37,6 +37,7 @@ from magnet_evals.errors import (
 )
 from magnet_evals.jsonutil import (
     MIN_REDACTED_VALUE_LENGTH,
+    JSONValue,
     redact_values,
     required_secret_names,
 )
@@ -280,28 +281,44 @@ async def resolve_evaluation_async(
     if context is None or context.worker_python is None:
         return resolve_evaluation(request)
     validate_request(request)
-    with tempfile.TemporaryDirectory(prefix='aiq-evals-resolve-') as scratch:
+    payload = await _worker_exchange(
+        'resolve', 'request', request.to_dict(), context,
+        secrets=effective_secrets(request, context),
+    )
+    return ResolvedEvaluation.from_dict(payload['resolved'])
+
+
+async def _worker_exchange(
+    command: str,
+    input_name: str,
+    input_payload: Mapping[str, JSONValue],
+    context: ExecutionContext,
+    *extra_args: str,
+    secrets: Mapping[str, str],
+) -> Mapping[str, Any]:
+    """Send a resolve/import request and decode the worker's response."""
+    with tempfile.TemporaryDirectory(prefix=f'aiq-evals-{command}-') as scratch:
         scratch_dir = Path(scratch)
-        request_path = scratch_dir / 'request.json'
-        result_path = scratch_dir / 'resolved.json'
-        request_path.write_text(json.dumps(request.to_dict(), sort_keys=True))
+        input_path = scratch_dir / f'{input_name}.json'
+        result_path = scratch_dir / 'result.json'
+        input_path.write_text(json.dumps(input_payload, sort_keys=True))
         stderr_path = scratch_dir / 'stderr.log'
         returncode = await _run_worker(
-            ['resolve', '--request', str(request_path), '--result', str(result_path)],
+            [command, f'--{input_name}', str(input_path), *extra_args, '--result', str(result_path)],
             context,
             scratch_dir / 'stdout.log',
             stderr_path,
-            effective_secrets(request, context),
+            secrets,
         )
         try:
             payload = json.loads(result_path.read_text())
         except (FileNotFoundError, json.JSONDecodeError) as ex:
             detail = stderr_path.read_text(errors='replace')[-4000:]
             raise ExecutionError(
-                f'resolution worker exited with code {returncode} without a result: {detail}'
+                f'{command} worker exited with code {returncode} without a result: {detail}'
             ) from ex
     _raise_worker_error(payload)
-    return ResolvedEvaluation.from_dict(payload['resolved'])
+    return payload
 
 
 def _raise_worker_error(payload: Mapping[str, Any]) -> None:
@@ -637,31 +654,11 @@ async def _import_in_worker(
     context: ExecutionContext,
     secrets: Mapping[str, str],
 ) -> EvaluationResult:
-    with tempfile.TemporaryDirectory(prefix='aiq-evals-import-') as scratch:
-        scratch_dir = Path(scratch)
-        resolved_path = scratch_dir / 'resolved.json'
-        result_path = scratch_dir / 'result.json'
-        stderr_path = scratch_dir / 'stderr.log'
-        resolved_path.write_text(json.dumps(resolved.to_dict(), sort_keys=True))
-        returncode = await _run_worker(
-            [
-                'import',
-                '--resolved', str(resolved_path),
-                '--source', str(source),
-                '--output-dir', str(context.output_dir),
-                '--result', str(result_path),
-            ],
-            context,
-            scratch_dir / 'stdout.log',
-            stderr_path,
-            secrets,
-        )
-        try:
-            payload = json.loads(result_path.read_text())
-        except (FileNotFoundError, json.JSONDecodeError) as ex:
-            detail = stderr_path.read_text(errors='replace')[-4000:]
-            raise ExecutionError(f'import worker exited with code {returncode} without a result: {detail}') from ex
-    _raise_worker_error(payload)
+    payload = await _worker_exchange(
+        'import', 'resolved', resolved.to_dict(), context,
+        '--source', str(source), '--output-dir', str(context.output_dir),
+        secrets=secrets,
+    )
     return EvaluationResult.from_dict(payload['result'])
 
 
