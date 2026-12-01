@@ -21,7 +21,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Iterator
+from typing import Generator
 
 DEFAULT_TOOL = 'aiq_example_double'
 
@@ -69,7 +69,7 @@ def _handler(tool_name: str) -> type[BaseHTTPRequestHandler]:
 
 
 @contextlib.contextmanager
-def chat_server(tool_name: str = DEFAULT_TOOL, port: int = 0) -> Iterator[int]:
+def chat_server(tool_name: str = DEFAULT_TOOL, port: int = 0) -> Generator[int, None, None]:
     """Serve on 127.0.0.1 in a background thread; yields the bound port."""
     server = ThreadingHTTPServer(('127.0.0.1', port), _handler(tool_name))
     thread = threading.Thread(target=server.serve_forever, daemon=True)

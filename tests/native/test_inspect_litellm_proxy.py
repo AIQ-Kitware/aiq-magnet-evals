@@ -17,7 +17,7 @@ from tests.native.litellm_proxy_server import proxy_server
 @pytest.mark.parametrize('overflow', [False, True])
 def test_proxy_tool_loop_reaches_scoring_on_context_stop(tmp_path, overflow):
     request = EvaluationRequest(
-        engine='inspect_ai', task='python:tests.native.inspect_fixture:proxy_context_task',
+        engine='inspect_ai', task='python:tests.native.inspect_proxy_fixture:proxy_context_task',
         data_revision='fixture-v1', models=(ModelBinding(role='primary', model='local-context',
             provider='litellm-proxy', revision='fixture-v1',
             provider_options={'responses_api': False, 'stream': False}),),

@@ -10,4 +10,4 @@ uv pip install --python "$HARBOR_ENV/bin/python" \
     -c dev/environments/harbor-py312-constraints.txt -e '.[harbor,tests]'
 export HARBOR_TELEMETRY=0
 "$HARBOR_ENV/bin/python" -m pytest -q tests/native/test_harbor_native.py \
-    tests/native/test_conformance.py -k harbor
+    tests/native/test_conformance.py tests/native/test_examples_native.py -k harbor

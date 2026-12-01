@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType
-from typing import Any, AsyncIterator, Mapping
+from typing import Any, AsyncGenerator, Mapping
 
 from magnet_evals.artifacts import RunBundle, publish_run
 from magnet_evals.contracts import (
@@ -169,7 +169,7 @@ class ResultStore:
         return self.root / 'locks' / parts[0][:2] / ('-'.join(parts) + '.lock')
 
     @contextlib.asynccontextmanager
-    async def acquisition_lock(self, digest: str, *qualifiers: str) -> AsyncIterator['Acquisition']:
+    async def acquisition_lock(self, digest: str, *qualifiers: str) -> AsyncGenerator['Acquisition', None]:
         """Hold the single-flight lock for one acquisition key (ADR-0011).
 
         The key is a measurement digest, qualified by the native content

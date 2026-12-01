@@ -11,6 +11,7 @@ import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import cast
 
 
 @contextlib.contextmanager
@@ -94,7 +95,7 @@ def main(argv=True):
         port = kwconf.Value(8080, type=int)
 
     args = Config.cli(argv=argv, strict=True, special_options=False)
-    with relay(args.upstream, args.bind, args.port):
+    with relay(cast(str, args.upstream), args.bind, args.port):
         threading.Event().wait()
     return 0
 
