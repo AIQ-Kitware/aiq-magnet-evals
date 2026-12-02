@@ -58,11 +58,12 @@ Implemented evidence tooling:
 
 - `aiq-evals phase1-probe` captures Python/host and installed-engine facts;
 - repeated `--checkout ENGINE=PATH` captures exact git HEAD, tracked cleanliness,
-  origin URL, `requires-python`, and `uv.lock` presence;
-- `aiq_evals.probes.isolated.build_locked_uv_command` constructs locked upstream
-  `uv run` commands without adding engine dependencies to core;
-- `validate_git_revision` rejects mutable branch/tag names when an immutable
-  source revision is required.
+  origin URL, `requires-python`, and `uv.lock` presence.
+
+The bootstrap Python helpers for constructing locked worker commands and
+checking revision syntax have been retired. The
+[OLMo native CI script](../../dev/ci/native_olmo.sh) sets up the pinned checkout,
+and the adapter verifies its revision during native resolution.
 
 Candidate/history facts currently known from supplied source material:
 

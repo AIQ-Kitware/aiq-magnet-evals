@@ -87,12 +87,3 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         ),
     ),
 }
-
-
-def get_engine_spec(key: str) -> EngineSpec:
-    """Return an engine spec or raise with the supported names."""
-    try:
-        return ENGINE_SPECS[key]
-    except KeyError as ex:
-        known = ', '.join(sorted(ENGINE_SPECS))
-        raise KeyError(f'unknown engine {key!r}; expected one of: {known}') from ex
