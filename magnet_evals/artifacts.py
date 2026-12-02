@@ -249,12 +249,11 @@ def publish_run(
     result: EvaluationResult,
     context: ExecutionContext,
     native_dir: str | Path | None = None,
-    replace: bool = False,
     external_symlinks: str = 'exclude',
     attempt_metadata: Mapping[str, Any] | None = None,
     manifest_notes: Mapping[str, Any] | None = None,
 ) -> RunBundle:
-    """Atomically publish one terminal run bundle.
+    """Atomically publish one terminal run bundle at a new destination.
 
     ``external_symlinks`` controls links in ``native_dir`` whose targets lie
     outside it: ``'exclude'`` (default) leaves them out, ``'raise'`` refuses,
@@ -273,7 +272,7 @@ def publish_run(
     """
     destination = Path(destination).expanduser().resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists() and not replace:
+    if destination.exists():
         raise PublicationError(f'destination already exists: {destination}')
     staging = Path(tempfile.mkdtemp(prefix=f'.{destination.name}.', dir=destination.parent))
     try:
@@ -342,26 +341,14 @@ def publish_run(
             finally:
                 os.close(fd)
         if destination.exists():
-            if not replace:
-                raise PublicationError(f'destination appeared during publication: {destination}')
-            backup = destination.with_name(destination.name + '.old')
-            if backup.exists():
-                shutil.rmtree(backup)
-            destination.rename(backup)
-            try:
-                staging.rename(destination)
-            except Exception:
-                backup.rename(destination)
-                raise
-            shutil.rmtree(backup)
-        else:
-            try:
-                staging.rename(destination)
-            except OSError as ex:
-                if destination.exists():
-                    # A concurrent publisher won between the check and the rename.
-                    raise PublicationError(f'destination appeared during publication: {destination}') from ex
-                raise
+            raise PublicationError(f'destination appeared during publication: {destination}')
+        try:
+            staging.rename(destination)
+        except OSError as ex:
+            if destination.exists():
+                # A concurrent publisher won between the check and the rename.
+                raise PublicationError(f'destination appeared during publication: {destination}') from ex
+            raise
         return RunBundle.load(destination)
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)

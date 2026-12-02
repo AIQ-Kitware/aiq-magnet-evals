@@ -17,7 +17,7 @@ from magnet_evals.contracts import (
     ResolvedEvaluation,
     ResultRecord,
 )
-from magnet_evals.errors import ArtifactError
+from magnet_evals.errors import ArtifactError, PublicationError
 from magnet_evals.store import ResultStore
 
 
@@ -69,6 +69,13 @@ def test_atomic_bundle_and_engine_free_read(tmp_path):
     assert (destination / RUN_COMPLETE).is_file()
     assert (destination / ATTEMPT_TERMINAL).is_file()
     assert 'secret-value' not in (destination / 'attempt.json').read_text()
+    with pytest.raises(PublicationError, match='destination already exists'):
+        publish_run(
+            destination,
+            resolved=resolved,
+            result=make_result(resolved.identity, status='failed'),
+            context=context,
+        )
     assert RunBundle.load(destination).result.records[0].metrics[0].value == 1.0
 
 
