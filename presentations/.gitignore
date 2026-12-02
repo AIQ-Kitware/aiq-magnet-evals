@@ -1,0 +1,5 @@
+# Commit presentation sources only.
+node_modules/
+build/
+*.pptx
+*.pdf

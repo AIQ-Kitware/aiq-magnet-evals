@@ -1,0 +1,16 @@
+{
+  "name": "aiq-magnet-evals-presentation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Source-only build for the aiq-magnet-evals introduction",
+  "scripts": {
+    "build": "node build.cjs",
+    "pdf": "npm run build && libreoffice --headless --convert-to pdf --outdir build build/aiq-magnet-evals-intro.pptx"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "pptxgenjs": "4.0.0"
+  }
+}
