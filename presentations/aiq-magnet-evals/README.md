@@ -11,19 +11,21 @@ alone and has speaker notes with repository source references.
 
 ## Build
 
-With Node.js 20+ and npm, run from the repository root:
+With Make, Node.js 20+, npm, and LibreOffice, run from the repository root:
 
 ```sh
 cd presentations/aiq-magnet-evals
-npm ci
-npm run build
+make
 ```
 
-The suite writes `aiq-magnet-evals-who.pptx`, `aiq-magnet-evals-intro.pptx`
-(What), and `aiq-magnet-evals-why.pptx` under `build/`. The slide elements
-are editable PowerPoint text and shapes. With LibreOffice installed,
-`npm run pdf` generates a PDF for each deck. The build can run offline
-after dependency installation.
+`make` installs the locked npm dependencies and writes the Who, What, and
+Why decks as editable PowerPoints and PDFs under `build/`. The What deck
+uses the filename stem `aiq-magnet-evals-intro`. Subsequent builds can run
+offline after dependency installation. For PowerPoints alone, use
+`npm ci` and `npm run build`.
+
+Git tracks the slide sources and build files. Generated decks and
+`node_modules/` are ignored.
 
 Slide content and notes live in [decks/](decks/), with shared styles and
 drawing functions in [layout.cjs](layout.cjs). The decks refer to the
