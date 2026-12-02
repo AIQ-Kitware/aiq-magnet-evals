@@ -107,7 +107,9 @@ python -m pip install -e '.[tests]'
 python -m pytest -q
 ```
 
-- [Architecture decisions](docs/adrs/README.md) define the package and worker boundaries.
+- [Architecture overview](docs/planning/architecture.md) traces a request through
+  the worker, store, and bundle reader and shows where each part lives.
+- [Architecture decisions](docs/adrs/README.md) record the design constraints.
 - [Release checks](docs/release-gate.md) describe native test environments and CI.
 - [Planning](docs/planning/README.md) tracks implementation and evidence.
 - [Security review](docs/security-review.md) describes the trust model.

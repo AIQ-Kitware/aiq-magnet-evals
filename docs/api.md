@@ -2,8 +2,10 @@
 
 This surface is not frozen: it changes as the MAGNET integration requires, until
 a PyPI release freezes it (ADR-0010). Adapter modules (`magnet_evals.backends.*`)
-and the worker protocol are internal. What each engine/task/provider combination
-actually supports is recorded in `planning/phase1-capabilities.md`.
+and the worker protocol are internal. See the
+[architecture overview](planning/architecture.md) for the request lifecycle
+and the [capability matrix](planning/phase1-capabilities.md) for the tested
+engine, task, and provider combinations.
 
 ## Python API (`import magnet_evals`)
 
@@ -22,9 +24,8 @@ actually supports is recorded in `planning/phase1-capabilities.md`.
 | `MeasurementIdentity`, `ResolvedEvaluation`, `EvaluationResult` | Result contracts. |
 | `ENGINE_SPECS`, `EngineSpec` | Verified pins and engine notes. |
 
-Workers: a `worker_python` environment needs its engine, not `magnet_evals`. The
-worker imports the caller's `magnet_evals` through a private directory on
-`PYTHONPATH` that exposes that package and nothing installed beside it
+The worker environment supplies the engine. The caller supplies
+`magnet_evals` and `kwconf` through a private directory on `PYTHONPATH`
 (`magnet_evals.runner.worker_package_path`). Task, plugin, and registration
 modules must therefore be importable in the worker environment itself: installed
 there, on `PYTHONPATH`, or shipped inside `magnet_evals` (like
@@ -75,7 +76,8 @@ of 8 characters or more are scrubbed from worker logs and normalized results.
 Identity is reusable only when the task is pinned (`task_revision` or a
 hashed source), `data_revision` is set, every model has a `revision` or
 `cache_token`, and the engine revision/version is known and verified. Otherwise
-`unknown_reasons` explains why, and `ensure` always executes.
+`unknown_reasons` explains why, and `ensure` creates a new attempt for the
+requested execution or import.
 
 - **HELM:** `task` is a run entry without `model=`; `task_options` accepts
   `max_eval_instances` and `num_train_trials`; `engine_options.plugins` takes

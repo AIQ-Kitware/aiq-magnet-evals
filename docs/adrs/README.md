@@ -13,33 +13,11 @@ override an accepted ADR.
 
 ## Review target
 
-The package should provide a reusable way to obtain a native evaluation result:
-
-```text
-EvaluationRequest
-      |
-      v
-resolve native meaning and measurement identity
-      |
-      +---- compatible terminal result exists? ----+
-      |                                            |
-     yes                                           no
-      |                                            |
-      v                                            v
-validate and reuse                          execute native engine
-      |                                            |
-      +----------------------+---------------------+
-                             |
-                             v
-                    EvaluationRun bundle
-```
-
-The result is a record of what the evaluation engine did. `aiq-magnet-evals` does not
-turn that record into a MAGNET claim or verdict.
-
-This is the lifecycle of an **executing acquisition operation**, not a required
-preparation stage for constructing scheduler commands. Command construction
-must work without the native runtime or execution hardware (ADR-0013).
+The [architecture overview](../planning/architecture.md) traces the current
+request lifecycle and maps it to the code. The evaluator acquires a
+runtime result, while MAGNET turns selected results into claim evidence.
+Command construction uses declared inputs and can run without the native
+runtime or execution hardware. [ADR-0013](0013-offline-command-planning.md)
 
 ## Accepted decisions
 

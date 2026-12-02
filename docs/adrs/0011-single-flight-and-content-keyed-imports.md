@@ -43,8 +43,9 @@ only then executes or imports. Waiters poll, so waiting stays cancellable.
   if it had arrived afterwards. There is no shared failure and no retry loop:
   ADR-0006 still forbids a nested retry policy.
 - Non-reusable identities never lock; they always execute.
-- The lock covers one store. Stores on filesystems without working `flock`
-  get in-process exclusion only.
+- The lock covers one store. Cross-process exclusion requires working
+  `flock` on the store filesystem. Platforms without `fcntl` use in-process
+  exclusion. On POSIX, a filesystem lock error fails the acquisition.
 
 **An explicit import is keyed by its content.** `native_source_identity(src)`
 computes, without copying or importing an engine, the exact
