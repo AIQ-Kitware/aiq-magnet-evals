@@ -20,7 +20,6 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Generator
 
 DEFAULT_TOOL = 'aiq_example_double'
@@ -83,29 +82,10 @@ def chat_server(tool_name: str = DEFAULT_TOOL, port: int = 0) -> Generator[int, 
 
 
 def main(argv: list[str] | None = None) -> int:
-    # kwconf is imported only for the CLI: engine environments import this
-    # module for chat_server() without it.
-    import kwconf
+    """Launch the example command with CLI dependencies loaded on demand."""
+    from magnet_evals.cli.chat_server_cli import main as cli_main
 
-    class ChatServerCLI(kwconf.Config):
-        """Serve the deterministic OpenAI-compatible example endpoint."""
-
-        __prog__ = 'python -m magnet_evals.examples.chat_server'
-
-        port_file: str | None = kwconf.Value(None, parser=str, help='Write the bound port here once serving.')
-        port: int = kwconf.Value(0, type=int, help='Port to bind (0 picks a free one).')
-        tool_name: str = kwconf.Value(DEFAULT_TOOL, parser=str, help='Tool the first reply asks to call.')
-
-    args = ChatServerCLI.cli(argv=True if argv is None else argv, strict=True, special_options=False)
-    with chat_server(args.tool_name, args.port) as port:
-        if args.port_file is not None:
-            Path(args.port_file).write_text(str(port))
-        print(f'serving on http://127.0.0.1:{port}/v1', flush=True)
-        try:
-            threading.Event().wait()
-        except KeyboardInterrupt:
-            pass
-    return 0
+    return cli_main(argv)
 
 
 if __name__ == '__main__':
