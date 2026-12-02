@@ -6,7 +6,6 @@ from magnet_evals.cli.environment_cli import (
     BackendsCLI,
     EnginesCLI,
     Phase1ProbeCLI,
-    Phase1StatusCLI,
 )
 from magnet_evals.cli.evaluation_cli import (
     EnsureCLI,
@@ -26,7 +25,6 @@ __all__ = [
     'ExportPredictionsCLI',
     'ImportNativeCLI',
     'Phase1ProbeCLI',
-    'Phase1StatusCLI',
     'ResolveCLI',
     'RunCLI',
     'SWEBenchCLI',

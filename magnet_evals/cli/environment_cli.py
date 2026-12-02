@@ -11,32 +11,10 @@ import kwconf
 from magnet_evals.backends.registry import registrations
 from magnet_evals.cli._config import _cli_args
 from magnet_evals.engines import ENGINE_SPECS
-from magnet_evals.phase1 import PHASE1_TASKS
 from magnet_evals.probes.api_surface import probe_all_api_surfaces
 from magnet_evals.probes.environment import host_facts, probe_all_engine_imports
 from magnet_evals.probes.model import ProbeReport
 from magnet_evals.probes.source import inspect_checkout
-
-
-def _phase1_status(as_json: bool) -> int:
-    rows = [task.__dict__ for task in PHASE1_TASKS]
-    if as_json:
-        print(json.dumps(rows, indent=2, sort_keys=True))
-    else:
-        for task in PHASE1_TASKS:
-            print(f'{task.id:6} {task.status:7} {task.title}')
-            print(f'       {task.note}')
-    return 0
-
-
-class Phase1StatusCLI(kwconf.Config):
-    """Show the refined phase-1 checklist."""
-
-    emit_json: bool = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
-
-    @classmethod
-    def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
-        return _phase1_status(_cli_args(cls, argv, kwargs).emit_json)
 
 
 def _parse_checkouts(values: list[str]) -> dict[str, str]:

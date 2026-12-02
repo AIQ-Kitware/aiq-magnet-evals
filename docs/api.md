@@ -48,7 +48,7 @@ Built with kwconf (`aiq-magnet-evals <command> --help`). Options accept
 | `run REQUEST --output DIR [--worker-python PY] [--timeout S]` | Execute once |
 | `import-native REQUEST SOURCE --output DIR [--worker-python PY] [--allow-external-symlinks]` | Import native artifacts |
 | `show RUN_DIR [--no-verify]` | Inspect a bundle without engines |
-| `backends`, `engines`, `phase1-status`, `phase1-probe` | Introspection |
+| `backends`, `engines`, `phase1-probe` | Introspection |
 | `swebench export-predictions RUN_DIR --output FILE` | Export retained Inspect patches for the official SWE-bench grader |
 
 Exit status is 0 on success. Expected request, engine, and artifact errors

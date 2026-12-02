@@ -112,6 +112,7 @@ python -m pytest -q
 - [Planning](docs/planning/README.md) tracks implementation and evidence.
 - [Security review](docs/security-review.md) describes the trust model.
 
-Use `aiq-magnet-evals phase1-status` and `phase1-probe` to inspect the
-validation record and local environment. The probe accepts `--checkout
-ENGINE=PATH` for one or more native source checkouts.
+Use `aiq-magnet-evals phase1-probe` to inspect the local environment. The
+probe accepts `--checkout ENGINE=PATH` for one or more native source
+checkouts. The [validation ledger](docs/planning/phase1-evidence.md) records
+the completed Phase 1 checklist.

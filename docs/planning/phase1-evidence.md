@@ -2,9 +2,9 @@
 
 > **Current status: Phase 1 CLOSED (2026-09-29).** Every P1 task is done; the
 > MAGNET cardinality spike moved to integration gate M6. For the closure table,
-> read "follow-up 3" → "P1-10: Phase 1 closed" below. For the per-task summary,
-> run `aiq-evals phase1-status`. The "Repository bootstrap evidence" and "Runtime
-> items" sections are the original pre-campaign snapshot. Their `Status:` lines
+> read "follow-up 3" → "P1-10: Phase 1 closed" below. The sections
+> "Repository bootstrap evidence" and "Runtime items" contain the original
+> pre-campaign snapshot. Their `Status:` lines
 > are marked *(bootstrap snapshot, superseded)* and are kept for history only.
 > Records are append-only and read in date order.
 
@@ -45,8 +45,8 @@ Status *(bootstrap snapshot, superseded)*: COMPLETE for repository scaffolding.
 Evidence:
 
 - this file defines the canonical record and required fields;
-- `aiq_evals.phase1.PHASE1_TASKS` exposes the checklist programmatically;
-- `aiq-evals phase1-status` reports the repository snapshot.
+- the bootstrap package exposed its checklist through
+  `aiq_evals.phase1.PHASE1_TASKS` and `aiq-evals phase1-status`.
 
 No native engine behavior is implied by this completion.
 

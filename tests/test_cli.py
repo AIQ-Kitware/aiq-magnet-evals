@@ -6,12 +6,6 @@ from magnet_evals.cli import Phase1ProbeCLI, ResolveCLI, main
 from magnet_evals.worker import ExecuteCLI
 
 
-def test_status_json(capsys):
-    assert main(['phase1-status', '--json']) == 0
-    data = json.loads(capsys.readouterr().out)
-    assert data[0]['id'] == 'P1-01'
-
-
 def test_engines_json(capsys):
     assert main(['engines', '--json']) == 0
     data = json.loads(capsys.readouterr().out)

@@ -10,7 +10,6 @@ from magnet_evals.cli.environment_cli import (
     BackendsCLI,
     EnginesCLI,
     Phase1ProbeCLI,
-    Phase1StatusCLI,
 )
 from magnet_evals.cli.evaluation_cli import (
     EnsureCLI,
@@ -32,7 +31,6 @@ class AiqMagnetEvalsCLI(kwconf.ModalCLI):
 
 
 for _command, _cli in (
-    ('phase1-status', Phase1StatusCLI),
     ('phase1-probe', Phase1ProbeCLI),
     ('engines', EnginesCLI),
     ('backends', BackendsCLI),
