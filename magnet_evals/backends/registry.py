@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from magnet_evals.backends.base import EvaluationBackend
+from magnet_evals.contracts import EvaluationRequest, ResolvedEvaluation
 from magnet_evals.errors import EngineCompatibilityError, UnknownEngineError
 
 
@@ -44,17 +45,18 @@ _BUILTINS = {
     ),
 }
 
+_REGISTRATIONS = _BUILTINS.copy()
 _CACHE: dict[str, EvaluationBackend] = {}
 
 
 def registrations() -> dict[str, BackendRegistration]:
-    return dict(_BUILTINS)
+    return dict(_REGISTRATIONS)
 
 
 def register_backend(registration: BackendRegistration, *, replace: bool = False) -> None:
-    if registration.key in _BUILTINS and not replace:
+    if registration.key in _REGISTRATIONS and not replace:
         raise ValueError(f'backend {registration.key!r} is already registered')
-    _BUILTINS[registration.key] = registration
+    _REGISTRATIONS[registration.key] = registration
     _CACHE.pop(registration.key, None)
 
 
@@ -62,9 +64,9 @@ def get_backend(key: str) -> EvaluationBackend:
     if key in _CACHE:
         return _CACHE[key]
     try:
-        registration = _BUILTINS[key]
+        registration = _REGISTRATIONS[key]
     except KeyError as ex:
-        known = ', '.join(sorted(_BUILTINS)) or '<none>'
+        known = ', '.join(sorted(_REGISTRATIONS)) or '<none>'
         raise UnknownEngineError(
             f'unknown evaluation engine {key!r}; registered engines: {known}'
         ) from ex
@@ -77,6 +79,15 @@ def get_backend(key: str) -> EvaluationBackend:
         )
     _CACHE[key] = backend
     return backend
+
+
+def resolve_request(request: EvaluationRequest) -> ResolvedEvaluation:
+    backend = get_backend(request.engine)
+    # Built-in resolvers validate as they parse. Registered extensions may
+    # rely on a separate validation call before resolution.
+    if _REGISTRATIONS[request.engine] is not _BUILTINS.get(request.engine):
+        backend.validate_request(request)
+    return backend.resolve(request)
 
 
 def clear_backend_cache() -> None:

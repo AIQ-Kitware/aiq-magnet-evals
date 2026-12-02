@@ -22,7 +22,7 @@ from magnet_evals.artifacts import (
     native_source_identity,
     publish_run,
 )
-from magnet_evals.backends.registry import get_backend
+from magnet_evals.backends.registry import get_backend, resolve_request
 from magnet_evals.contracts import (
     EvaluationRequest,
     EvaluationResult,
@@ -50,9 +50,7 @@ def validate_request(request: EvaluationRequest) -> None:
 
 def resolve_evaluation(request: EvaluationRequest) -> ResolvedEvaluation:
     """Resolve native configuration and measurement identity in the engine runtime."""
-    backend = get_backend(request.engine)
-    backend.validate_request(request)
-    return backend.resolve(request)
+    return resolve_request(request)
 
 
 # Seconds a worker gets after SIGINT to run native cleanup (sandbox teardown,

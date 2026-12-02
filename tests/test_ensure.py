@@ -10,6 +10,7 @@ from magnet_evals.backends.registry import (
 )
 from magnet_evals.contracts import EvaluationRequest, ModelBinding
 from magnet_evals.ensure import ensure_evaluation, ensure_evaluation_async
+from magnet_evals.errors import RequestValidationError
 from magnet_evals.store import ResultStore
 from tests import fake_backend
 
@@ -44,6 +45,16 @@ def test_executes_then_reuses(tmp_path):
     second = ensure_evaluation(make_request(), store)
     assert second.reused and second.run.path == first.run.path
     assert fake_backend.EXECUTIONS['ok'] == 1
+
+
+def test_registered_backend_validates_before_resolving(tmp_path, monkeypatch):
+    def reject(self, request):
+        raise RequestValidationError('invalid extension task')
+
+    monkeypatch.setattr(fake_backend.FakeBackend, 'validate_request', reject)
+    with pytest.raises(RequestValidationError, match='invalid extension task'):
+        ensure_evaluation(make_request(), tmp_path / 'store')
+    assert not fake_backend.RESOLUTIONS
 
 
 def test_measurement_change_invalidates_reuse(tmp_path):

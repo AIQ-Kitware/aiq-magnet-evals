@@ -420,14 +420,17 @@ class InspectAIBackend:
         }
 
     def validate_request(self, request: EvaluationRequest) -> None:
+        self._validated_native_config(request)
+
+    def _validated_native_config(self, request: EvaluationRequest) -> _InspectNativeConfig:
         if request.engine != self.key:
             raise RequestValidationError(
                 f'InspectAIBackend cannot handle engine {request.engine!r}'
             )
-        _merge_native_config(request)
+        native_config = _merge_native_config(request)
         # Validate the explicit importable-factory syntax without requiring the
         # Inspect package itself. Native Inspect string references are resolved by
-        # Inspect in the preflight/runtime worker.
+        # Inspect during native resolution.
         if request.task.startswith('python:'):
             raw = request.task[len('python:') :]
             module_name, sep, attribute = raw.partition(':')
@@ -435,11 +438,11 @@ class InspectAIBackend:
                 raise RequestValidationError(
                     'python task references must use python:package.module:attribute'
                 )
+        return native_config
 
     def resolve(self, request: EvaluationRequest) -> ResolvedEvaluation:
-        self.validate_request(request)
+        native_config = self._validated_native_config(request)
         api, _eval_fn, _list_logs, _read_log = _native_symbols()
-        native_config = _merge_native_config(request)
         registration_digests = _load_registration_modules(native_config['registration_modules'])
         task_facts = _resolve_task_reference(request.task)
         engine_version = _distribution_version(api)

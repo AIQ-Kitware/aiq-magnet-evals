@@ -250,14 +250,16 @@ class HelmBackend:
         }
 
     def validate_request(self, request: EvaluationRequest) -> None:
+        self._validated_native_config(request)
+
+    def _validated_native_config(self, request: EvaluationRequest) -> dict[str, Any]:
         if request.engine != self.key:
             raise RequestValidationError(f'request engine {request.engine!r} is not {self.key!r}')
-        _merge_native_config(request)
+        return _merge_native_config(request)
 
     def resolve(self, request: EvaluationRequest) -> ResolvedEvaluation:
-        self.validate_request(request)
+        native_config = self._validated_native_config(request)
         symbols = _native_symbols()
-        native_config = _merge_native_config(request)
         plugin_digests = _load_plugins(symbols, native_config['plugins'])
         run_specs = _resolve_run_specs(symbols, native_config)
         native_config = {

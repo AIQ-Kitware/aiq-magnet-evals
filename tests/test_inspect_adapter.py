@@ -1,5 +1,6 @@
 import asyncio
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -8,7 +9,7 @@ from magnet_evals.backends.inspect_ai import normalize
 from magnet_evals.backends.inspect_ai.adapter import InspectAIBackend
 from magnet_evals.contracts import EvaluationRequest, ExecutionContext, ModelBinding
 from magnet_evals.errors import ArtifactError, RequestValidationError
-from magnet_evals.runner import import_evaluation
+from magnet_evals.runner import import_evaluation, resolve_evaluation
 
 CALLS = []
 
@@ -203,7 +204,10 @@ def test_resolve_python_factory_hashes_source(monkeypatch, tmp_path):
         task='python:my_inspect_task:task_factory',
         task_revision=None,
     )
-    resolved = InspectAIBackend().resolve(request)
+    parse_native_config = Mock(wraps=inspect_adapter._merge_native_config)
+    monkeypatch.setattr(inspect_adapter, '_merge_native_config', parse_native_config)
+    resolved = resolve_evaluation(request)
+    parse_native_config.assert_called_once_with(request)
     assert resolved.engine_version == '0.3.272'
     assert resolved.resolved_facts['task_reference_kind'] == 'python_factory'
     assert len(resolved.resolved_facts['task_source_sha256']) == 64

@@ -303,6 +303,9 @@ class OlmoEvalBackend:
         }
 
     def validate_request(self, request: EvaluationRequest) -> None:
+        self._validated_native_config(request)
+
+    def _validated_native_config(self, request: EvaluationRequest) -> _OlmoNativeConfig:
         if request.engine != self.key:
             raise RequestValidationError(
                 f'OlmoEvalBackend cannot handle engine {request.engine!r}'
@@ -313,12 +316,11 @@ class OlmoEvalBackend:
                 'auxiliary judge/provider models belong in harness_config until a shared '
                 'role mapping is proven against native fixtures'
             )
-        _merge_native_config(request)
+        return _merge_native_config(request)
 
     def resolve(self, request: EvaluationRequest) -> ResolvedEvaluation:
-        self.validate_request(request)
+        native_config = self._validated_native_config(request)
         harness_cls, _runner_cls, sampling_cls, task_config_cls, expand_tasks = _native_symbols()
-        native_config = _merge_native_config(request)
         task_module_digests = _load_task_modules(native_config['task_modules'])
 
         task_fields = {item.name for item in fields(task_config_cls)}

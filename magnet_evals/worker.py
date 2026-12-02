@@ -15,14 +15,13 @@ from magnet_evals.contracts import (
     ResolvedEvaluation,
 )
 from magnet_evals.errors import AiqEvalsError
+from magnet_evals.runner import resolve_evaluation
 
 
 def _resolve(args: ResolveCLI) -> int:
     request = EvaluationRequest.from_dict(json.loads(Path(args.request).read_text()))
     try:
-        backend = get_backend(request.engine)
-        backend.validate_request(request)
-        payload = {'resolved': backend.resolve(request).to_dict()}
+        payload = {'resolved': resolve_evaluation(request).to_dict()}
     except AiqEvalsError as ex:
         # Typed errors cross the process boundary; anything else is a crash.
         payload = {'error': {'type': type(ex).__name__, 'message': str(ex)}}
