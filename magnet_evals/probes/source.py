@@ -19,7 +19,16 @@ def _git(checkout: Path, *args: str) -> str:
 
 
 def inspect_checkout(engine: str, checkout: str | Path) -> list[ProbeRecord]:
-    """Inspect an upstream source checkout without importing its package."""
+    """Inspect an upstream source checkout without importing its package.
+
+    Args:
+        engine: Engine key selecting the source files and API seams to examine.
+        checkout: Local upstream checkout to read.
+
+    Returns:
+        Source and API observations for the selected engine, including errors or missing
+        evidence.
+    """
     checkout = Path(checkout).expanduser().resolve()
     records: list[ProbeRecord] = []
     if not checkout.is_dir():
@@ -109,7 +118,14 @@ def inspect_checkout(engine: str, checkout: str | Path) -> list[ProbeRecord]:
 
 
 def _installed_vcs_commit(distribution: str) -> str | None:
-    """PEP 610 ``direct_url.json`` commit of a VCS (non-editable) install."""
+    """PEP 610 ``direct_url.json`` commit of a VCS (non-editable) install.
+
+    Args:
+        distribution: Installed distribution whose direct URL metadata to read.
+
+    Returns:
+        The recorded commit ID when usable VCS metadata is available.
+    """
     import importlib.metadata
     import json
 
@@ -136,10 +152,20 @@ def verify_engine_revision(
 ) -> tuple[str | None, dict[str, Any], list[str]]:
     """Determine the executing engine's source revision instead of trusting a request.
 
-    Returns ``(engine_revision, facts, identity_unknown_reasons)``. The revision is
-    observed from the imported module's git checkout, else from PEP 610 install
-    metadata. A requested revision that contradicts the observed one raises; one
-    that cannot be verified is recorded but not used as identity.
+    Look for the revision in the imported module's Git checkout and fall back
+    to PEP 610 install metadata. A requested revision that contradicts the
+    observed revision raises an engine compatibility error.
+
+    Args:
+        requested: Caller-supplied revision to compare with observed provenance, if
+            specified.
+        module_file: Imported engine module file used to locate its checkout.
+        distribution: Installed distribution to inspect when the checkout does not
+            supply a revision.
+
+    Returns:
+        The usable revision (if verified), provenance facts, and reasons
+        the measurement identity may be unknown.
     """
     from magnet_evals.errors import EngineCompatibilityError
 

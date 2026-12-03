@@ -57,7 +57,10 @@ def aiq_example_double() -> Tool:
         """Double an integer value.
 
         Args:
-            value: Integer to double.
+            value: Value supplied by the model to the doubling tool.
+
+        Returns:
+            The doubled value rendered for the model.
         """
         return str(value * 2)
 
@@ -70,7 +73,10 @@ def aiq_example_sandbox_double() -> Tool:
         """Double an integer inside the sandbox.
 
         Args:
-            value: Integer to double.
+            value: Value the sandboxed tool should double.
+
+        Returns:
+            The sandbox process's output containing the doubled value.
         """
         result = await sandbox().exec(["sh", "-c", f"echo $(({int(value)} * 2))"])
         return result.stdout.strip()
@@ -80,7 +86,12 @@ def aiq_example_sandbox_double() -> Tool:
 
 @task
 def generation() -> Task:
-    """Scored generation with two native scorers."""
+    """Scored generation with two native scorers.
+
+    Returns:
+        An Inspect task with a deterministic dataset and matching and containment
+        scorers.
+    """
     return Task(
         dataset=[Sample(input="Two plus two?", target="4")],
         solver=generate(),
@@ -90,7 +101,11 @@ def generation() -> Task:
 
 @task
 def tool_task() -> Task:
-    """A multi-turn solver that really calls a tool before answering."""
+    """A multi-turn solver that really calls a tool before answering.
+
+    Returns:
+        An Inspect task that requires a native tool call before scoring the answer.
+    """
     return Task(
         dataset=[Sample(input="Use aiq_example_double on two.", target="4")],
         solver=[use_tools(aiq_example_double()), generate()],
@@ -100,7 +115,11 @@ def tool_task() -> Task:
 
 @task
 def sandbox_task() -> Task:
-    """A tool that executes inside Inspect's ``local`` sandbox."""
+    """A tool that executes inside Inspect's ``local`` sandbox.
+
+    Returns:
+        An Inspect task that runs the doubling tool in a local sandbox before scoring.
+    """
     return Task(
         dataset=[Sample(input="Use aiq_example_sandbox_double on two.", target="4")],
         solver=[use_tools(aiq_example_sandbox_double()), generate()],
@@ -115,6 +134,10 @@ def docker_sandbox_task() -> Task:
 
     The container has no network and no host mounts; Inspect creates it for
     the sample and removes it afterwards.
+
+    Returns:
+        An Inspect task configured to run the doubling tool in an isolated Docker
+        sandbox.
     """
     compose = ComposeConfig(
         services={

@@ -82,7 +82,11 @@ def _distribution_version(module: Any | None = None) -> str | None:
 
 
 def _native_symbols() -> tuple[Any, Any, Any, Any]:
-    """Load the narrow public Inspect API used by this adapter."""
+    """Load the narrow public Inspect API used by this adapter.
+
+    Returns:
+        The Inspect API module, evaluation function, log lister, and log reader.
+    """
     try:
         api = importlib.import_module("inspect_ai")
         log_api = importlib.import_module("inspect_ai.log")
@@ -121,7 +125,16 @@ def _qualify_model(binding: ModelBinding) -> str:
 
 
 def _import_python_task(reference: str) -> tuple[Any, dict[str, Any]]:
-    """Resolve ``python:module:attribute`` to an Inspect task callable/class."""
+    """Resolve ``python:module:attribute`` to an Inspect task callable/class.
+
+    Args:
+        reference: Python task reference naming an importable module and callable
+            attribute.
+
+    Returns:
+        The task callable and resolution facts identifying its module, attribute, and
+        available source.
+    """
     raw = reference[len("python:") :]
     module_name, sep, attribute = raw.partition(":")
     if not sep or not module_name or not attribute:
@@ -217,6 +230,13 @@ def _role_endpoints(
     The primary role's override is applied as ``model_base_url``; every other
     overridden role must be an auxiliary role of the request. Endpoints are
     operational: identity keeps the role's model binding.
+
+    Args:
+        context: Execution settings supplying endpoint overrides by role.
+        model_roles: Auxiliary roles bound in the resolved request.
+
+    Returns:
+        Overrides for the auxiliary roles with a supplied runtime URL.
     """
     endpoints = {
         role: url for role, url in context.model_endpoints.items() if role != "primary"
@@ -532,6 +552,13 @@ class InspectAIBackend:
         The owned worker calls this on its main thread so that the runner's
         cancellation SIGINT reaches Inspect's own interruption handling, which
         cleans up sandboxes and writes a ``cancelled`` log.
+
+        Args:
+            resolved: Resolved Inspect task, models, and evaluation settings.
+            context: Attempt directory and operational overrides for this run.
+
+        Returns:
+            The evaluation result normalized from the native logs and terminal status.
         """
         _api, eval_fn, list_logs, read_log = _native_symbols()
         if context.env:

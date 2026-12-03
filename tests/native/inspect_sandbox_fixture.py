@@ -20,7 +20,10 @@ def sandbox_double():
         """Double an integer inside the sandbox.
 
         Args:
-            value: Integer to double.
+            value: Input the sandboxed tool should double.
+
+        Returns:
+            The sandbox command's output containing the doubled value.
         """
         where = await sandbox().exec(["sh", "-c", "pwd"])
         record = os.environ.get("AIQ_P1_SANDBOX_RECORD")

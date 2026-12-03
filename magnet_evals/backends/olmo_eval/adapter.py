@@ -71,7 +71,12 @@ def _distribution_version() -> str | None:
 
 def _native_symbols() -> tuple[Any, Any, Any, Any, Any]:
     # Untyped on purpose: these are optional upstream classes resolved at runtime.
-    """Load the narrow upstream API surface phase 3 supports."""
+    """Load the narrow upstream API surface phase 3 supports.
+
+    Returns:
+        The native harness config, async runner, sampling parameters, task config, and
+        task expansion entry points.
+    """
     try:
         config_mod = importlib.import_module("olmo_eval.harness.config")
         runner_mod = importlib.import_module("olmo_eval.runners.asynq.runner")
@@ -208,7 +213,15 @@ def _merge_native_config(request: EvaluationRequest) -> _OlmoNativeConfig:
 
 
 def _load_task_modules(modules: list[str]) -> dict[str, str | None]:
-    """Import explicit task/tool registration modules in this process."""
+    """Import explicit task/tool registration modules in this process.
+
+    Args:
+        modules: Import paths to load for their task and tool registrations.
+
+    Returns:
+        Source digests keyed by module name, with missing digests where source is
+        unavailable.
+    """
     digests: dict[str, str | None] = {}
     for name in modules:
         try:
@@ -245,6 +258,15 @@ def _validate_import_source(
     diagnostics distinguish facts verified from the artifact from caller-supplied
     provenance. Task/model/provider mismatches are never silently relabeled as the
     requested measurement.
+
+    Args:
+        resolved: Expected task and model configuration for the imported measurement.
+        raw: Original OLMo metrics payload carrying observed provenance.
+        result: Normalized result to attach validation findings to.
+
+    Returns:
+        The result with provenance diagnostics and an incomplete status if required
+        tasks are missing.
     """
     expected = _expected_tasks(resolved)
     present = {record.task for record in result.records}

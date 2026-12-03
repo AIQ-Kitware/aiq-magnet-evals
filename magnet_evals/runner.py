@@ -45,12 +45,24 @@ from magnet_evals.jsonutil import (
 
 
 def validate_request(request: EvaluationRequest) -> None:
-    """Perform engine-specific static validation without importing the engine."""
+    """Perform engine-specific static validation without importing the engine.
+
+    Args:
+        request: Evaluation configuration to check with the registered backend.
+    """
     get_backend(request.engine).validate_request(request)
 
 
 def resolve_evaluation(request: EvaluationRequest) -> ResolvedEvaluation:
-    """Resolve native configuration and measurement identity in the engine runtime."""
+    """Resolve native configuration and measurement identity in the engine runtime.
+
+    Args:
+        request: Evaluation configuration to resolve in the caller's native runtime.
+
+    Returns:
+        The request with its engine settings, resolution facts, and measurement
+        identity.
+    """
     return resolve_request(request)
 
 
@@ -70,6 +82,10 @@ async def _terminate_process_tree(
     SIGINT first gives the engine its own interruption path (Inspect handles it
     and runs sandbox cleanup; OLMo's runner sees task cancellation through
     asyncio.run). Escalation keeps cancellation bounded if the engine hangs.
+
+    Args:
+        process: Worker that leads the process group to interrupt.
+        grace_seconds: Time to allow for cleanup before escalating a signal.
     """
     if process.returncode is not None:
         return
@@ -144,6 +160,9 @@ def worker_package_path() -> str:
     dependencies (possibly built for another Python). Instead a private
     directory holds one symlink per package in :data:`WORKER_PACKAGES`. It
     goes on ``PYTHONPATH`` so engine-spawned children inherit it too.
+
+    Returns:
+        The import directory shared with workers and their children.
     """
     packages = {name: _package_dir(name) for name in WORKER_PACKAGES}
     key = tuple(sorted((name, str(path)) for name, path in packages.items()))
@@ -201,6 +220,16 @@ async def _run_worker(
     Output goes to files rather than pipes, so a worker that keeps writing
     during the cancellation grace period can never block on an unread pipe.
     Cancellation and timeout terminate the whole group (SIGINT first).
+
+    Args:
+        arguments: Worker subcommand and its arguments.
+        context: Interpreter, environment overrides, and timeout to apply.
+        stdout_path: File receiving standard output.
+        stderr_path: File receiving standard error.
+        secrets: Credential values to scrub from the captured output files.
+
+    Returns:
+        The worker process exit status.
     """
     assert context.worker_python is not None
     try:
@@ -297,6 +326,15 @@ async def resolve_evaluation_async(
     needs a secret's value, and a scheduler may resolve before the credential
     exists (e.g. a key only a later endpoint lease provides); execution still
     checks.
+
+    Args:
+        request: Evaluation configuration to pass to the registered adapter.
+        context: Optional runtime settings, including the worker interpreter.
+        require_secrets: Whether to check for declared credentials when a context is
+            supplied.
+
+    Returns:
+        The resolved engine settings, measurement identity, and resolution provenance.
     """
     if context is not None and require_secrets:
         # Before any task/plugin code runs, in-process or in the worker.
@@ -322,7 +360,19 @@ async def _worker_exchange(
     *extra_args: str,
     secrets: Mapping[str, str],
 ) -> Mapping[str, Any]:
-    """Send a resolve/import request and decode the worker's response."""
+    """Send a resolve/import request and decode the worker's response.
+
+    Args:
+        command: Worker subcommand implementing the exchange.
+        input_name: Name of the JSON file the worker reads.
+        input_payload: Request data written to that input file.
+        context: Worker interpreter, environment, and timeout for the exchange.
+        *extra_args: Additional flags and values for the worker command.
+        secrets: Credential values to scrub from surfaced diagnostics.
+
+    Returns:
+        The decoded response payload for successful worker operations.
+    """
     with tempfile.TemporaryDirectory(prefix=f"aiq-evals-{command}-") as scratch:
         scratch_dir = Path(scratch)
         input_path = scratch_dir / f"{input_name}.json"
@@ -369,7 +419,16 @@ def _raise_worker_error(payload: Mapping[str, Any]) -> None:
 def _cancelled_result(
     resolved: ResolvedEvaluation, work_dir: Path, detail: str
 ) -> EvaluationResult:
-    """Terminal cancelled result, keeping native facts a worker wrote while interrupted."""
+    """Terminal cancelled result, keeping native facts a worker wrote while interrupted.
+
+    Args:
+        resolved: Measurement the interrupted worker was executing.
+        work_dir: Work directory where the worker may have left a normalized result.
+        detail: Message recording why the run was cancelled.
+
+    Returns:
+        A cancelled result preserving any usable worker data.
+    """
     fallback = _terminal_error_result(
         resolved, status="cancelled", kind="cancelled", detail=detail
     )
@@ -455,6 +514,13 @@ def effective_secrets(
 
     Workers inherit the parent environment, so a ``required_secrets`` name set
     only in ``os.environ`` is as sensitive as one passed explicitly.
+
+    Args:
+        request: Request declaring credential names that may be inherited.
+        context: Explicit environment overrides passed to the worker.
+
+    Returns:
+        Values to redact, keyed by their environment variable names.
     """
     secrets = {name: value for name, value in context.env.items() if value}
     for name in required_secret_names(request.to_dict()):
@@ -470,6 +536,10 @@ def check_required_secrets(
 
     Names come from ``required_secrets`` lists in the request; values must be
     supplied through ``ExecutionContext.env`` or the inherited environment.
+
+    Args:
+        request: Evaluation request with the credential names to check.
+        context: Worker settings providing explicit credential values.
     """
     missing = [
         name
@@ -536,6 +606,14 @@ async def run_evaluation_async(
 
     Always executes; use ``ensure_evaluation`` for store lookup and reuse. A
     request is resolved in ``context.worker_python`` when given.
+
+    Args:
+        request_or_resolved: Evaluation to execute. Pass a resolved request to reuse its
+            configuration and identity.
+        context: Output location and worker settings for this attempt.
+
+    Returns:
+        The published terminal attempt, including any retained failure diagnostics.
     """
     if isinstance(request_or_resolved, EvaluationRequest):
         resolved = await resolve_evaluation_async(request_or_resolved, context)
@@ -595,7 +673,17 @@ def run_evaluation(
     request_or_resolved: EvaluationRequest | ResolvedEvaluation,
     context: ExecutionContext,
 ) -> RunBundle:
-    """Synchronous facade; use ``run_evaluation_async`` inside an event loop."""
+    """Execute an evaluation from synchronous code.
+
+    Use :func:`run_evaluation_async` inside an event loop.
+
+    Args:
+        request_or_resolved: Evaluation to execute, optionally already resolved.
+        context: Output location and worker settings for this attempt.
+
+    Returns:
+        The published terminal attempt and its normalized result.
+    """
     try:
         asyncio.get_running_loop()
     except RuntimeError:
@@ -620,6 +708,15 @@ def snapshot_native_source(
     as ``staging/native/<name>``; a directory as ``staging/native``, with links
     that leave it refused unless ``allow_external_symlinks`` (followed links
     are listed in the returned manifest notes).
+
+    Args:
+        source: Native file or directory to freeze for this import.
+        staging: Work directory that receives the ``native`` copy.
+        allow_external_symlinks: Whether to follow links that leave a trusted source
+            directory.
+
+    Returns:
+        The snapshotted input path and notes about links or skipped files.
     """
     source_path = Path(source).expanduser().absolute()
     native = staging / "native"
@@ -672,6 +769,19 @@ async def import_evaluation_async(
     so an engine-free caller can import, e.g., Inspect ``.eval`` logs. Symlinks in
     ``source`` that leave it are refused unless ``allow_external_symlinks`` is set
     for a trusted source; followed links are listed in the manifest.
+
+    Args:
+        request_or_resolved: Measurement and expected configuration for the native
+            artifacts.
+        source: Native file or directory to snapshot and normalize.
+        context: Output location and worker settings for the import.
+        allow_external_symlinks: Whether to include targets outside a trusted source
+            directory.
+        expected_native_identity: Content digest the snapshot must match before
+            normalization.
+
+    Returns:
+        The published import with the original native artifacts and normalized result.
     """
     # Reading native artifacts needs no credentials, so declared secrets are
     # not required here (they are scrubbed from the result if present).
@@ -751,7 +861,21 @@ def import_evaluation(
     allow_external_symlinks: bool = False,
     expected_native_identity: str | None = None,
 ) -> RunBundle:
-    """Synchronous facade for :func:`import_evaluation_async`."""
+    """Synchronous facade for :func:`import_evaluation_async`.
+
+    Args:
+        request_or_resolved: Measurement and expected configuration for the native
+            artifacts.
+        source: Native file or directory to import.
+        context: Output location and worker settings for the import.
+        allow_external_symlinks: Whether to include targets outside a trusted source
+            directory.
+        expected_native_identity: Content digest the snapshot must match before
+            normalization.
+
+    Returns:
+        The published import and its normalized result.
+    """
     try:
         asyncio.get_running_loop()
     except RuntimeError:

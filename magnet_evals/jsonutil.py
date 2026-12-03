@@ -36,6 +36,13 @@ def normalize_json(value: Any, *, path: str = "$") -> JSONValue:
     Tuples are accepted as input convenience and normalized to lists. Paths and
     arbitrary Python objects are rejected so request identity never depends on
     ``repr`` or object identity.
+
+    Args:
+        value: Data to normalize before persistence or hashing.
+        path: Starting location used in validation errors.
+
+    Returns:
+        Normalized data with sorted mapping keys and lists in place of tuples.
     """
     if value is None or isinstance(value, (bool, int, str)):
         return value
@@ -65,7 +72,15 @@ def normalize_json(value: Any, *, path: str = "$") -> JSONValue:
 
 
 def normalize_json_object(value: Any, *, path: str = "$") -> dict[str, JSONValue]:
-    """:func:`normalize_json` for values that must be JSON objects."""
+    """:func:`normalize_json` for values that must be JSON objects.
+
+    Args:
+        value: Data expected to normalize to a JSON object.
+        path: Starting location used in validation errors.
+
+    Returns:
+        The normalized object with deterministic key order.
+    """
     result = normalize_json(value, path=path)
     if not isinstance(result, dict):
         raise TypeError(f"{path} must be a JSON object, got {type(result).__name__}")
@@ -73,7 +88,14 @@ def normalize_json_object(value: Any, *, path: str = "$") -> dict[str, JSONValue
 
 
 def canonical_json_bytes(value: Any) -> bytes:
-    """Serialize a JSON value in the canonical form used for identities."""
+    """Serialize a JSON value in the canonical form used for identities.
+
+    Args:
+        value: Data to normalize and serialize.
+
+    Returns:
+        Compact UTF-8 JSON suitable for hashing.
+    """
     normalized = normalize_json(value)
     return json.dumps(
         normalized,
@@ -104,6 +126,13 @@ def find_secret_paths(value: Any, *, path: str = "$") -> list[str]:
 
     Evaluation requests are persisted and hashed, so secrets belong in
     :class:`ExecutionContext.env`, never in request/native option dictionaries.
+
+    Args:
+        value: Request or native option data to inspect recursively.
+        path: Starting location for any reported keys.
+
+    Returns:
+        Locations of fields whose names suggest they contain credential values.
     """
     found: list[str] = []
     if isinstance(value, Mapping):
@@ -121,7 +150,15 @@ def find_secret_paths(value: Any, *, path: str = "$") -> list[str]:
 
 
 def omitted_fields(native: Mapping[str, Any], retained: set[str]) -> list[str]:
-    """Names of non-empty native fields a normalizer did not carry over."""
+    """Names of non-empty native fields a normalizer did not carry over.
+
+    Args:
+        native: Source fields available to the normalizer.
+        retained: Field names that the normalizer carried into its output.
+
+    Returns:
+        Sorted names of populated fields excluded from the normalized record.
+    """
     return sorted(
         str(key)
         for key, value in native.items()
@@ -130,7 +167,12 @@ def omitted_fields(native: Mapping[str, Any], retained: set[str]) -> list[str]:
 
 
 def check_secret_name_list(value: Any, *, label: str) -> None:
-    """``required_secrets`` must be a list of environment-variable names."""
+    """``required_secrets`` must be a list of environment-variable names.
+
+    Args:
+        value: Credential declaration to validate.
+        label: Name used to locate the declaration in a validation error.
+    """
     if not isinstance(value, list) or any(
         not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)
         for name in value
@@ -139,7 +181,14 @@ def check_secret_name_list(value: Any, *, label: str) -> None:
 
 
 def required_secret_names(value: Any) -> list[str]:
-    """Collect environment-variable names listed under any ``required_secrets`` key."""
+    """Collect environment-variable names listed under any ``required_secrets`` key.
+
+    Args:
+        value: Request data to search for credential declarations.
+
+    Returns:
+        Distinct credential names in sorted order.
+    """
     names: list[str] = []
     if isinstance(value, Mapping):
         for key, item in value.items():
@@ -171,6 +220,14 @@ def redact_values(value: Any, secrets: Mapping[str, str]) -> Any:
     Keys and string leaves are both scrubbed; each occurrence becomes
     ``<redacted:NAME>``. Used for worker-returned results, whose native
     exception text and tracebacks can quote credentials from the environment.
+
+    Args:
+        value: Data that may contain credentials, such as worker diagnostics.
+        secrets: Environment variable names and the values to replace wherever they
+            appear.
+
+    Returns:
+        The data with matching substrings redacted in keys and string values.
     """
     replacements = [
         (secret, f"<redacted:{name}>")

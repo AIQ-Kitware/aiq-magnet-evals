@@ -17,6 +17,16 @@ def scripted_endpoint(commands=(), *, delay=0, error=False, malformed=False):
 
     Each server owns its request capture and script, permitting independent
     concurrent endpoints. An empty script is a repeatable transport endpoint.
+
+    Args:
+        commands: Expected sequence of tool commands in the model conversation.
+        delay: Time in seconds to wait before each response.
+        error: Whether to simulate a service outage.
+        malformed: Whether to return a successful HTTP response with an invalid model
+            payload.
+
+    Yields:
+        The endpoint URL and captured requests for the running server.
     """
     requests = []
 

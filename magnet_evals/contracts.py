@@ -29,7 +29,14 @@ CoverageStatus = Literal["complete", "partial", "unknown"]
 
 
 def as_execution_status(value: object) -> ExecutionStatus:
-    """Validate and narrow a status string (e.g. native or deserialized)."""
+    """Validate and narrow a status string (e.g. native or deserialized).
+
+    Args:
+        value: Status reported by a runner, native engine, or persisted record.
+
+    Returns:
+        The original status if it is one of the recognized execution states.
+    """
     text = str(value)
     if text not in get_args(ExecutionStatus):
         raise RequestValidationError(f"invalid execution status {text!r}")
@@ -263,7 +270,12 @@ class ExecutionContext:
             raise RequestValidationError("timeout_seconds must be positive")
 
     def public_dict(self) -> dict[str, JSONValue]:
-        """Return persistable context metadata without secret values."""
+        """Return persistable context metadata without secret values.
+
+        Returns:
+            Execution metadata including environment variable names in place of their
+            values.
+        """
         return normalize_json_object(
             {
                 "output_dir": str(self.output_dir),

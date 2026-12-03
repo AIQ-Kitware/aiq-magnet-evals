@@ -33,7 +33,15 @@ def _get(value: Any, key: str, default: Any = None) -> Any:
 
 
 def _jsonable(value: Any, *, _seen: set[int] | None = None) -> Any:
-    """Convert native Pydantic/dataclass values into stable JSON-shaped data."""
+    """Convert native Pydantic/dataclass values into stable JSON-shaped data.
+
+    Args:
+        value: Native object to convert for normalization or diagnostics.
+        _seen: Object identities currently being traversed, used to break cycles.
+
+    Returns:
+        A JSON-shaped representation of the supported public fields and values.
+    """
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, Enum):
@@ -115,6 +123,12 @@ def _coverage_without_results(log: Any) -> CoverageFacts:
 
     Only logged native sample records are counted; if the log was read without
     samples, coverage stays unknown rather than being inferred.
+
+    Args:
+        log: Inspect log whose results summary is missing.
+
+    Returns:
+        Coverage derived from available dataset and sample evidence.
     """
     samples = _get(log, "samples")
     if not isinstance(samples, Sequence):
@@ -392,7 +406,22 @@ def normalize_inspect_logs(
     location_root: Path | None = None,
     location_prefix: str = "native",
 ) -> EvaluationResult:
-    """Normalize one or more public Inspect ``EvalLog`` objects."""
+    """Normalize one or more public Inspect ``EvalLog`` objects.
+
+    Args:
+        logs: Native logs whose task records, metrics, and samples to combine.
+        identity: Measurement identity to attach to the normalized result.
+        fallback_task: Task name to use when a log does not record one.
+        forced_status: Terminal status supplied by the caller to override the
+            log-derived status.
+        failure: Additional failure detail to retain in the diagnostics.
+        location_root: Directory against which native log locations are made relative.
+        location_prefix: Bundle path prefix for log locations made relative to the root.
+
+    Returns:
+        The combined result with per-log records, saved samples, and normalization
+        diagnostics.
+    """
     records: list[ResultRecord] = []
     samples: list[SampleRecord] = []
     warnings: list[str] = []
@@ -475,5 +504,12 @@ def native_log_task(log: Any) -> str | None:
 
 
 def jsonable_native(value: Any) -> Any:
-    """Public helper for adapter diagnostics/tests."""
+    """Convert native Inspect data into strict JSON for callers and diagnostics.
+
+    Args:
+        value: Native value whose public data to retain.
+
+    Returns:
+        Data suitable for persistence as JSON.
+    """
     return normalize_json(_jsonable(value))

@@ -23,7 +23,15 @@ IDENTITY_ALGORITHM = "aiq-evals-measurement-v3+sha256"
 
 
 def _without_path(value: Any, path: Sequence[str]) -> Any:
-    """``value`` with the key at ``path`` removed (a deep copy along the path)."""
+    """Remove a nested key without modifying the input.
+
+    Args:
+        value: Input whose nested mapping may contain the key.
+        path: Mapping keys to traverse, ending with the key to remove.
+
+    Returns:
+        The value with the requested key absent. Unaffected branches are shared.
+    """
     if not path or not isinstance(value, Mapping) or path[0] not in value:
         return value
     head, rest = path[0], path[1:]
@@ -36,8 +44,18 @@ def _without_path(value: Any, path: Sequence[str]) -> Any:
 
 
 def _without_empty_mappings(value: Any) -> Any:
-    """Drop empty mappings at any depth: an empty option block and an absent one
-    configure the same thing (e.g. after an endpoint URL was stripped)."""
+    """Prune empty option blocks throughout the input.
+
+    An empty block configures the same thing as an absent one, for example
+    after an endpoint URL is removed.
+
+    Args:
+        value: JSON-shaped input to collapse.
+
+    Returns:
+        The input with empty mapping entries omitted, including entries made empty by
+        the cleanup.
+    """
     if isinstance(value, Mapping):
         pruned = {key: _without_empty_mappings(item) for key, item in value.items()}
         return {
@@ -51,7 +69,14 @@ def _without_empty_mappings(value: Any) -> Any:
 
 
 def _without_secret_names(value: Any) -> Any:
-    """``value`` without any credential-name list (``required_secrets``), at any depth."""
+    """Remove credential declarations before computing identity.
+
+    Args:
+        value: JSON-shaped data that may contain credential declarations.
+
+    Returns:
+        The data with ``required_secrets`` keys removed throughout.
+    """
     if isinstance(value, Mapping):
         return {
             key: _without_secret_names(item)
@@ -77,6 +102,15 @@ def identity_request(
     ``engine_options.harness_config.provider.base_url``). None of them changes
     what is measured: the model's identity is its ``revision``/``cache_token``,
     which a reusable identity requires anyway.
+
+    Args:
+        request: Evaluation request whose scientific inputs determine measurement
+            identity.
+        operational_request_paths: Extra request fields, identified by nested keys, that
+            an adapter treats as runtime settings.
+
+    Returns:
+        Request data suitable for hashing without operational fields.
     """
     data = _without_secret_names(request.to_dict())
     data["models"] = [
@@ -96,6 +130,12 @@ def adapter_source_digest(package: str | None) -> str:
     reused across adapter semantics that a hand-maintained version string might
     fail to capture. This is deliberately conservative (cosmetic edits also
     invalidate reuse).
+
+    Args:
+        package: Importable package containing the adapter implementation.
+
+    Returns:
+        Digest of the relative filenames and contents of the adapter's Python sources.
     """
     if not package:
         raise ValueError("adapter_source_digest needs a package name")
@@ -161,6 +201,20 @@ def measurement_inputs(
     identity) that affects the measurement. ``operational_native_paths`` names
     keys of ``native_config`` that carry operational request fields (e.g. an
     adapter's copy of the endpoint URL); they are left out like the request's.
+
+    Args:
+        request: Evaluation request whose identity-bearing fields describe the work.
+        adapter_version: Adapter revision label included in the measurement.
+        engine_version: Observed engine version, when available.
+        native_config: Resolved settings sent to the engine.
+        resolved_facts: Resolution diagnostics used here to obtain the engine revision.
+        identity_facts: Extra path-independent facts that distinguish measurements.
+        operational_native_paths: Nested native config keys to remove from identity.
+        operational_request_paths: Adapter-specific request keys to remove from
+            identity.
+
+    Returns:
+        The data to hash for the measurement identity.
     """
     # Adapters may copy request parts verbatim (OLMo keeps harness_config), so
     # the same operational rules apply to native_config: no credential-name

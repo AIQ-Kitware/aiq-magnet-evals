@@ -167,6 +167,10 @@ def _dependency_versions() -> dict[str, str]:
 
     Missing extras are not runtime inputs. Including an installed extra is
     conservative: changing its version must not reuse earlier evidence.
+
+    Returns:
+        Installed versions keyed by normalized package name, starting from Harbor's
+        dependency metadata.
     """
     pending, versions = ["harbor"], {}
     while pending:
@@ -205,7 +209,15 @@ def _validate_agent_kwargs(cls: type[BaseAgent], kwargs: dict[str, Any]) -> None
 
 
 def _verify_checksums(path: Path, tasks: list[Path]) -> str:
-    """Verify upstream SHA256SUMS without shelling out or trusting relative paths."""
+    """Verify upstream SHA256SUMS without shelling out or trusting relative paths.
+
+    Args:
+        path: Upstream checksum manifest for the benchmark tree.
+        tasks: Selected task directories whose files must all be covered.
+
+    Returns:
+        Digest of the verified checksum manifest itself.
+    """
     root = path.parent.resolve()
     verified = set()
     for line in path.read_text().splitlines():
@@ -249,7 +261,19 @@ def _agent_option_content(
     paths: list[tuple[str, ...]],
     path: tuple[str, ...] = (),
 ) -> Any:
-    """Resolve explicit file inputs and replace their paths with content identity."""
+    """Resolve explicit Harbor agent file inputs and record their content identities.
+
+    Args:
+        value: Option value at the current key, which may contain nested file options.
+        root: Directory used to resolve relative input paths.
+        label: Agent option group name used in validation errors.
+        identities: Accumulator for file or directory digests, keyed by option location.
+        paths: Accumulator for key paths whose resolved filenames are operational.
+        path: Key path of the current option within the agent configuration.
+
+    Returns:
+        Options with recognized file inputs resolved to absolute paths.
+    """
     if isinstance(value, dict):
         return {
             key: _agent_option_content(
@@ -656,7 +680,22 @@ class HarborBackend:
         agent_started_hook: Callable[[TrialHookEvent], Awaitable[None]] | None = None,
         egress_response_timeout: int | None = None,
     ) -> EvaluationResult:
-        """One owned native job; execution protocols may compose named phases."""
+        """Execute one owned native Harbor job.
+
+        Args:
+            resolved: Measurement and native configuration for this job.
+            context: Attempt directory and runtime endpoint settings.
+            job_name: Job name used to keep the artifacts of different protocol phases
+                separate.
+            environment_started_hook: Optional callback for each trial's
+                environment-started event.
+            agent_started_hook: Optional callback for each trial's agent-started event.
+            egress_response_timeout: Optional response timeout in seconds for the
+                endpoint bridge and egress sidecar.
+
+        Returns:
+            The normalized result of this job, including status and trial records.
+        """
         if not re.fullmatch(r"[A-Za-z0-9_-]+", job_name):
             raise RequestValidationError("invalid owned Harbor job name")
         if context.env:
@@ -806,7 +845,13 @@ class HarborBackend:
     def validate_import_facts(
         self, resolved: ResolvedEvaluation, result: EvaluationResult
     ) -> None:
-        """Observed native selection/model checks shared with paired protocols."""
+        """Observed native selection/model checks shared with paired protocols.
+
+        Args:
+            resolved: Expected task selection and agent model binding.
+            result: Normalized trials with any task and model facts observed in the
+                native files.
+        """
         identity_facts = resolved.resolved_facts.get("identity_facts", {})
         expected_tasks = set(
             identity_facts.get(

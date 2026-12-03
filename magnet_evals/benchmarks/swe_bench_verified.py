@@ -43,6 +43,19 @@ def profile_request(
     Selection and concurrency belong to the caller. This retains the existing
     upstream agent/scorer and smoke defaults; it performs no execution or grading.
     An image map may include other instances; only selected pins enter identity.
+
+    Args:
+        instance_ids: Ordered benchmark instances to evaluate. Each instance must appear
+            once.
+        image_pins: Immutable sandbox image reference for every selected instance.
+        model: Primary model binding for the coding agent.
+        agent_protocol: Agent implementation and stopping behavior to use.
+        message_limit: Maximum number of messages in a sample.
+        tool_timeout: Time limit in seconds for a tool invocation.
+        generation: Overrides for the profile's default sampling settings.
+
+    Returns:
+        An Inspect evaluation request with the selected tasks, images, and agent limits.
     """
     from magnet_evals.benchmarks.inspect_verified_task import AGENT_PROTOCOLS
 
@@ -119,6 +132,17 @@ def profile_requests(
 
     With shard_size=1, the outer scheduler/store can reuse each completed
     instance after interruption without needing Inspect's native sample resume.
+
+    Args:
+        instance_ids: Ordered benchmark selection to split across requests.
+        image_pins: Immutable sandbox images for the selected instances.
+        model: Primary model binding shared by all requests.
+        shard_size: Maximum number of instances per request.
+        **settings: Agent protocol, limits, and generation overrides shared by every
+            shard.
+
+    Returns:
+        Independently reusable requests covering the selection in its original order.
     """
     request = profile_request(instance_ids, image_pins, model, **settings)
     if not isinstance(shard_size, int) or shard_size < 1:
@@ -136,6 +160,12 @@ def prediction_records(run: RunBundle) -> tuple[list[dict], list[dict]]:
     Empty patches are legitimate failed predictions. Gold patches in sample
     metadata are never substituted for the scorer's captured ``model_patch``.
     Multiple epochs require separate exports rather than picking one silently.
+
+    Args:
+        run: Complete Inspect bundle containing the captured scorer patches.
+
+    Returns:
+        Official prediction rows and their corresponding sample and patch provenance.
     """
     if run.resolved.request.engine != "inspect_ai" or not run.complete:
         raise ArtifactError("SWE-bench patch export requires a complete Inspect run")
@@ -195,7 +225,16 @@ def prediction_records(run: RunBundle) -> tuple[list[dict], list[dict]]:
 
 
 def export_predictions(run_dir: str | Path, output: str | Path) -> Path:
-    """Write official JSONL plus source/checksum lineage from a verified bundle."""
+    """Write official JSONL plus source/checksum lineage from a verified bundle.
+
+    Args:
+        run_dir: Published Inspect bundle from which to read and validate the patches.
+        output: Destination for the prediction JSONL. The provenance sidecar is written
+            next to it.
+
+    Returns:
+        The path to the written JSONL file.
+    """
     run = load_run(run_dir)
     rows, lineage = prediction_records(run)
     target = Path(output)
@@ -224,6 +263,12 @@ def omit_transient_bytecode(patch: str) -> tuple[str, list[dict]]:
 
     Only a newly created CPython temporary cache with no captured binary payload
     may be omitted. Other binary changes require their original contents.
+
+    Args:
+        patch: Captured patch to inspect for supported transient cache blocks.
+
+    Returns:
+        The resulting patch and a record of each omitted block's path and checksum.
     """
     retained, omitted = [], []
     pattern = re.compile(

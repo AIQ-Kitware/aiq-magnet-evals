@@ -73,7 +73,14 @@ def _stat_group(name: Mapping[str, Any]) -> str | None:
 
 
 def _stat_key(name: Mapping[str, Any]) -> str:
-    """Stable per-sample score key: metric plus its split/perturbation qualifiers."""
+    """Stable per-sample score key: metric plus its split/perturbation qualifiers.
+
+    Args:
+        name: Native stat name and its optional qualifiers.
+
+    Returns:
+        Score key distinguishing the metric, split, and perturbation.
+    """
     key = str(name.get("name"))
     group = _stat_group(name)
     if group:
@@ -217,6 +224,15 @@ def normalize_run_dir(
     spec name; a directory HELM created but abandoned before writing
     ``run_spec.json`` then becomes an explicit incomplete record. Imports have no
     such knowledge and reject the directory.
+
+    Args:
+        run_dir: Native directory containing the run spec and any saved statistics.
+        expected_task: Resolved run spec name used to report an incomplete run if the
+            spec was never written.
+
+    Returns:
+        The task result, per-instance samples, and a summary of the native files and
+        status.
     """
     run_spec_path = run_dir / RUN_SPEC
     if not run_spec_path.is_file():
@@ -324,7 +340,15 @@ def normalize_run_dir(
 
 
 def find_run_dirs(root: Path) -> list[Path]:
-    """Run directories (those holding ``run_spec.json``) at or below ``root``."""
+    """Run directories (those holding ``run_spec.json``) at or below ``root``.
+
+    Args:
+        root: Source directory to search, following directory symlinks.
+
+    Returns:
+        The root alone if it is a run, otherwise the nested run directories in sorted
+        order.
+    """
     root = Path(root)
     if (root / RUN_SPEC).is_file():
         return [root]

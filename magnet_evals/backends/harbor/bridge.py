@@ -18,7 +18,16 @@ RELAY_IMAGE = "python:3.12-alpine@sha256:4c47124a8391cb7a9f571164147d154777cf012
 
 
 def egress_response_config(source: str, timeout: int) -> dict[str, Any]:
-    """Keep the native allowlist/sniffer, extending its HTTP header deadline."""
+    """Keep the native allowlist/sniffer, extending its HTTP header deadline.
+
+    Args:
+        source: Contents of Harbor's native YAML egress configuration.
+        timeout: Time in seconds allowed for the redirect handlers to read response
+            headers.
+
+    Returns:
+        The parsed configuration with the updated redirect handler deadlines.
+    """
     import yaml  # Harbor worker dependency; the core package stays engine-free.
 
     config = yaml.safe_load(source)
@@ -36,10 +45,19 @@ def endpoint_bridge(
     *,
     egress_response_timeout: int | None = None,
 ) -> Generator[tuple[Path, str], None, None]:
-    """Expose the exact upstream through a named private service, not the host.
+    """Relay an upstream model endpoint through an attempt-owned Compose service.
 
     The native job owns/removes the compose service. This context owns the
     gateway-bound host hop. Only Linux local Docker was evidenced in Phase 0.
+
+    Args:
+        directory: Attempt directory for the generated Compose and egress configuration.
+        upstream: HTTP(S) model base URL to relay, including any API path prefix.
+        egress_response_timeout: Optional response timeout in seconds for the relay and
+            redirect handler.
+
+    Yields:
+        The Compose override file and the model URL reachable inside the job network.
     """
     parsed = urlsplit(upstream)
     if (

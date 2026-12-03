@@ -51,6 +51,16 @@ def profile_request(
 
     All selected physical images must be pinned by the caller before execution.
     The upstream locked config's bytes are identified by ordinary Harbor resolve.
+
+    Args:
+        source: Checkout containing the locked SWE-bench Pro task configuration and
+            inputs.
+        profile: Named benchmark selection determining which locked tasks to request.
+        model: Primary model binding for patch generation.
+        image_ids: Immutable image references for the tasks' physical environments.
+
+    Returns:
+        A Harbor request for the selected generation and replay evaluation.
     """
     root = Path(source).resolve()
     if profile == "smoke":
@@ -108,6 +118,15 @@ def replay_source(source: Path, destination: Path, expected_names: list[str]) ->
 
     Original result and patch bytes survive unchanged. A missing patch is an
     artifact error; an actually captured empty patch is a valid failed prediction.
+
+    Args:
+        source: Native generation job containing trial results and captured patches.
+        destination: Directory to populate with the unambiguous source trials for
+            replay.
+        expected_names: Task names expected to each have exactly one generation trial.
+
+    Returns:
+        Per-task associations between the original trial and its captured patch.
     """
     trials = {}
     for path in sorted(source.glob("*/result.json")):
@@ -142,7 +161,16 @@ def replay_source(source: Path, destination: Path, expected_names: list[str]) ->
 
 
 def verifier_observation(trial: Path, task: Path) -> dict:
-    """Retain native coverage without rejecting a completed failing verdict."""
+    """Retain native coverage without rejecting a completed failing verdict.
+
+    Args:
+        trial: Replay trial directory containing verifier parser output and stdout.
+        task: Native task directory describing the required tests.
+
+    Returns:
+        Evidence of a terminal verdict and, where available, the required, observed, and
+        missing tests.
+    """
     config = read_object(task / "tests/config.json")
     required = set()
     for key in ("fail_to_pass", "pass_to_pass"):
@@ -201,7 +229,22 @@ def join_replay(
     tasks: Mapping[str, Path],
     require_test_coverage: bool,
 ) -> EvaluationResult:
-    """Use replay rewards, with exact patch/native UUID lineage and no fake zero."""
+    """Use replay rewards, with exact patch/native UUID lineage and no fake zero.
+
+    Args:
+        generation: Normalized generation result supplying model outputs and trial
+            lineage.
+        replay: Normalized verifier replay supplying the actual rewards.
+        joins: Per-task lineage for the source trial and patch selected for replay.
+        replay_root: Native replay directory containing verifier and agent evidence.
+        tasks: Native task directories keyed by normalized sample ID.
+        require_test_coverage: Whether to require verifier evidence for completed replay
+            trials.
+
+    Returns:
+        The joined evaluation with verified rewards, patch lineage, and coverage
+        diagnostics.
+    """
     observed_ids = [s.sample_id for s in replay.samples]
     if (
         len(set(observed_ids)) != len(observed_ids)
@@ -340,7 +383,19 @@ def normalize_pro_jobs(
     fallback_task: str,
     synthetic: bool = False,
 ) -> EvaluationResult:
-    """Re-normalize a retained paired job without Harbor or the original paths."""
+    """Re-normalize a retained paired job without Harbor or the original paths.
+
+    Args:
+        source: Retained directory containing the paired jobs, input snapshots, and join
+            metadata.
+        identity: Measurement identity to attach to the combined result.
+        fallback_task: Task identifier to use when the native job lacks one.
+        synthetic: Whether this is a synthetic fixture whose verifier coverage is
+            exempt.
+
+    Returns:
+        The normalized paired result with generation lineage and replay rewards.
+    """
     generation = normalize_harbor_job(
         source / "generation",
         identity=identity,

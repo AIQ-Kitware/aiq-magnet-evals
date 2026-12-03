@@ -36,7 +36,12 @@ IMAGES_PATH = Path(
 
 @pytest.fixture(autouse=True)
 def capture_native_attempt(tmp_path, request):
-    """Keep failed oracle diagnostics as well as successful captures."""
+    """Keep failed oracle diagnostics as well as successful captures.
+
+    Args:
+        tmp_path: Native attempt workspace to preserve after the test.
+        request: Current parametrized test, used to name the capture by solver.
+    """
     try:
         yield
     finally:

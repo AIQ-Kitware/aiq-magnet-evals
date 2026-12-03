@@ -69,6 +69,13 @@ def endpoint_bridge(directory, upstream):
     The second host hop is bound to docker0, never the LAN. Only the relay
     service can access it in the allowlisted phase; it forwards to loopback.
     Both hops are owned by this attempt and removed on exit.
+
+    Args:
+        directory: Fixture directory for the temporary Compose override.
+        upstream: Fixed model endpoint forwarded by the test relay.
+
+    Yields:
+        The Compose override path and the local Docker bridge gateway address.
     """
     gateway = json.loads(
         subprocess.check_output(

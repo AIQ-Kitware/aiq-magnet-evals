@@ -25,7 +25,10 @@ def probe():
         """Report what the sandbox can see, then double an integer.
 
         Args:
-            value: Integer to double.
+            value: Input the containerized tool should double.
+
+        Returns:
+            The sandbox observations and doubled value captured from the command output.
         """
         marker = os.environ.get("AIQ_DOCKER_HOST_MARKER", "/nonexistent")
         seen = await sandbox().exec(

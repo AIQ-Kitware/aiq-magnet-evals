@@ -15,7 +15,7 @@ def refusing_tool():
         """Refuse the request with a model-visible tool error.
 
         Args:
-            value: Ignored.
+            value: Tool argument accepted and ignored by the failure fixture.
         """
         raise ToolError("tool refused input")
 
@@ -28,7 +28,7 @@ def crashing_tool():
         """Crash with an uncaught exception.
 
         Args:
-            value: Ignored.
+            value: Tool argument accepted and ignored by the crash fixture.
         """
         raise RuntimeError("tool crashed")
 

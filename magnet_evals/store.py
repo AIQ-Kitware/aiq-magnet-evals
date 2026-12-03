@@ -147,7 +147,15 @@ class ResultStore:
         return self.root / "runs" / digest[:2] / digest
 
     def new_attempt_path(self, resolved: ResolvedEvaluation) -> Path:
-        """A fresh, unique attempt directory (not yet created)."""
+        """Choose a location for a new attempt.
+
+        Args:
+            resolved: Evaluation whose identity determines whether the attempt gets a
+                keyed location.
+
+        Returns:
+            An unused path where the caller can publish a new attempt.
+        """
         attempt_id = f"{_stamp()}-{secrets.token_hex(4)}"
         if not resolved.identity.reusable:
             return self.root / "attempts" / _UNKEYED / attempt_id
@@ -155,7 +163,15 @@ class ResultStore:
         return self.root / "attempts" / digest[:2] / digest / attempt_id
 
     def attempts(self, digest: str) -> list[RunBundle]:
-        """All loadable terminal attempts for a measurement, oldest first."""
+        """Read the terminal attempt history for a measurement.
+
+        Args:
+            digest: Digest of the measurement whose attempts to read.
+
+        Returns:
+            Loadable attempt bundles in chronological order, including unsuccessful
+            runs.
+        """
         digest = _check_digest(digest)
         root = self.root / "attempts" / digest[:2] / digest
         bundles = []
@@ -173,7 +189,16 @@ class ResultStore:
         )
 
     def lock_path(self, digest: str, *qualifiers: str) -> Path:
-        """Lock file for a measurement digest, optionally qualified (an import's content)."""
+        """Locate the file used to lock an acquisition.
+
+        Args:
+            digest: Measurement digest for the acquisition.
+            *qualifiers: Extra digests that identify a separate acquisition under this
+                measurement.
+
+        Returns:
+            The lock file location under the store root.
+        """
         parts = [_check_digest(digest), *(_check_digest(q) for q in qualifiers)]
         return self.root / "locks" / parts[0][:2] / ("-".join(parts) + ".lock")
 
@@ -187,8 +212,15 @@ class ResultStore:
         identity for an import. The lock is an ``flock`` on a file under
         ``locks/``, so it spans processes sharing the store and is released by
         the kernel if its holder dies. Waiting polls, so it stays cancellable.
-        The yielded ``Acquisition.waited`` says whether another holder came
-        first, i.e. whether the caller should look for its result again.
+
+        Args:
+            digest: Measurement digest shared by callers acquiring the same evaluation.
+            *qualifiers: Extra digests that distinguish acquisitions, such as the
+                content of an import.
+
+        Yields:
+            The held lock's path and whether another caller held it first. After
+            waiting, check the store again for the other caller's result.
         """
         path = self.lock_path(digest, *qualifiers)
         waited = False
@@ -223,7 +255,17 @@ class ResultStore:
         *,
         verify_checksums: bool = True,
     ) -> ReuseDecision:
-        """Reuse only an import of exactly this native content for this measurement."""
+        """Reuse only an import of exactly this native content for this measurement.
+
+        Args:
+            resolved: Measurement that the stored import must match.
+            native_identity: Expected digest of the raw imported bytes and paths.
+            verify_checksums: Whether to check the files against the stored manifest.
+
+        Returns:
+            A matching reusable import when one validates, with the reason for the
+            decision.
+        """
         if not resolved.identity.reusable:
             return ReuseDecision(
                 None,
@@ -288,8 +330,18 @@ class ResultStore:
     ) -> RunBundle:
         """Publish a successful reusable result as the canonical run.
 
-        Returns the existing canonical run when one already validates (e.g. a
-        concurrent ensure won the race).
+        Args:
+            resolved: Measurement under which the result will be stored.
+            result: Successful result to publish.
+            context: Execution context of the producing attempt.
+            native_dir: Native files to preserve alongside the normalized result.
+            attempt_metadata: Extra provenance to write with the attempt metadata.
+            manifest_notes: Recorded artifact-copy notes to carry into the canonical
+                bundle.
+
+        Returns:
+            The canonical bundle, which may be a result already published by another
+            caller.
         """
         if not resolved.identity.reusable:
             raise ValueError(
@@ -333,7 +385,14 @@ class ResultStore:
             return existing
 
     def _quarantine(self, path: Path) -> Path:
-        """Move an invalid published run aside; never delete evidence."""
+        """Move an invalid published run aside; never delete evidence.
+
+        Args:
+            path: Invalid bundle to move out of its publication slot.
+
+        Returns:
+            The new path where the bundle remains inspectable.
+        """
         target = (
             self.root / "quarantine" / f"{path.name}-{_stamp()}-{secrets.token_hex(4)}"
         )
@@ -376,6 +435,13 @@ class ResultStore:
         The canonical bundle keeps the producing attempt's sanitized execution
         context and symlink notes, plus a ``source_attempt`` pointer, rather
         than a context synthesized at promotion time.
+
+        Args:
+            attempt: Successful attempt supplying the artifacts and provenance to
+                publish.
+
+        Returns:
+            The validated canonical run for the measurement.
         """
         path = self.run_path(attempt.resolved.identity.digest)
         return self.publish(**self._promotion_kwargs(attempt, path))
@@ -383,8 +449,14 @@ class ResultStore:
     def promote_import(self, attempt: RunBundle) -> RunBundle:
         """Publish a successful import under its native content identity.
 
-        Returns the import of *this* content, never an earlier one. An import
-        is never also published as the measurement's canonical run (ADR-0012).
+        The import occupies its own store slot, separate from the measurement's
+        canonical run (ADR-0012).
+
+        Args:
+            attempt: Successful import attempt with its native artifact inventory.
+
+        Returns:
+            The published import for the attempt's measurement and native content.
         """
         resolved = attempt.resolved
         if not resolved.identity.reusable or attempt.result.status != "succeeded":

@@ -77,7 +77,13 @@ def test_helm_reuse_and_incomplete_coverage(tmp_path: Path) -> None:
 def test_helm_fresh_simple_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Compute a real HELM run through MAGNET with HELM's local simple client."""
+    """Compute a real HELM run through MAGNET with HELM's local simple client.
+
+    Args:
+        tmp_path: Temporary output and result store for the native evaluation.
+        monkeypatch: Fixture that puts the test interpreter on the worker's command
+            search path.
+    """
     import os
     import sys
 
@@ -120,7 +126,13 @@ def test_helm_fresh_simple_model(
 def test_helm_fresh_scored_generation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Score one native HELM MCQA sample using its local simple model."""
+    """Score one native HELM MCQA sample using its local simple model.
+
+    Args:
+        tmp_path: Temporary workspace for the card and its native output.
+        monkeypatch: Fixture that puts the test interpreter on the worker's command
+            search path.
+    """
     import os
     import sys
 
@@ -162,7 +174,12 @@ def test_helm_fresh_scored_generation(
 
 
 def test_aiq_evals_imports_magnet_materialized_symlinked_run(tmp_path: Path) -> None:
-    """Phase-5 compatibility seam: MAGNET HELM outputs import through aiq-magnet-evals."""
+    """Phase-5 compatibility seam: MAGNET HELM outputs import through aiq-magnet-evals.
+
+    Args:
+        tmp_path: Temporary workspace for materialization and reimport of the native
+            run.
+    """
     from magnet_evals.contracts import EvaluationRequest, ExecutionContext, ModelBinding
     from magnet_evals.errors import ArtifactError
     from magnet_evals.runner import import_evaluation, resolve_evaluation

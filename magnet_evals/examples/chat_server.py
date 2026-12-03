@@ -84,7 +84,15 @@ def _handler(tool_name: str) -> type[BaseHTTPRequestHandler]:
 def chat_server(
     tool_name: str = DEFAULT_TOOL, port: int = 0
 ) -> Generator[int, None, None]:
-    """Serve on 127.0.0.1 in a background thread; yields the bound port."""
+    """Serve the deterministic example model on loopback in a background thread.
+
+    Args:
+        tool_name: Tool name used by the scripted model for its tool call.
+        port: Loopback port to listen on. Zero selects a free port.
+
+    Yields:
+        The bound port while the background server is running.
+    """
     server = ThreadingHTTPServer(("127.0.0.1", port), _handler(tool_name))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -97,7 +105,14 @@ def chat_server(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Launch the example command with CLI dependencies loaded on demand."""
+    """Launch the example command with CLI dependencies loaded on demand.
+
+    Args:
+        argv: Arguments after the program name. Omit to read the process arguments.
+
+    Returns:
+        The example command's exit status.
+    """
     from magnet_evals.cli.chat_server_cli import main as cli_main
 
     return cli_main(argv)

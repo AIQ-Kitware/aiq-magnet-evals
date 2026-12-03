@@ -72,7 +72,16 @@ def _artifact_refs(
 def inventory_tree(
     root: Path, *, role: str = "native"
 ) -> tuple[ArtifactReference, ...]:
-    """Checksum all regular files below *root* using POSIX relative paths."""
+    """Checksum all regular files below *root* using POSIX relative paths.
+
+    Args:
+        root: Directory whose files to inventory.
+        role: Manifest role assigned to every file.
+
+    Returns:
+        References in bundle inventory order, with each file's relative path and
+        checksum.
+    """
     if not root.exists():
         return ()
     files = [
@@ -84,7 +93,15 @@ def inventory_tree(
 def native_artifact_identity(
     refs: tuple[ArtifactReference, ...] | list[ArtifactReference],
 ) -> str:
-    """Digest of a native inventory: the content identity of native artifacts."""
+    """Compute the content identity of the native artifacts.
+
+    Args:
+        refs: Published native file inventory.
+
+    Returns:
+        Digest of the ordered inventory, including file paths, checksums, sizes, and
+        roles.
+    """
     return sha256_json([ref.to_dict() for ref in refs])
 
 
@@ -113,6 +130,14 @@ def native_source_identity(
     ``source`` publishes (same traversal, links, and ordering), so a store can
     key an import by its content without copying it first. Editing any file,
     even at the same path, changes it. Engine-free: it only reads bytes.
+
+    Args:
+        source: Existing native artifact file or directory to inspect.
+        allow_external_symlinks: Whether to include the contents of links that leave a
+            trusted source directory.
+
+    Returns:
+        The content digest an import of these bytes would publish.
     """
     source = Path(source).expanduser().absolute()
     if source.is_file():
@@ -227,12 +252,19 @@ def _walk_native_tree(
     source: Path,
     external_symlinks: str,
 ) -> tuple[list[tuple[str, Path]], dict[str, list[str]], list[str]]:
-    """Files (relative path, real path) and directories a native tree publishes.
+    """Collect the entries that can be published from a native artifact tree.
 
-    Links resolving inside ``source`` count as their content. Special files
-    (FIFOs, sockets, devices) and dangling links never count. External links
-    are excluded, refused, or followed per ``external_symlinks``. Returns the
-    files, manifest notes, and every directory (so empty ones survive a copy).
+    Links inside the tree contribute their target contents. Special files and
+    dangling links are skipped. Empty directories are preserved.
+
+    Args:
+        source: Root of the native directory to traverse.
+        external_symlinks: Policy for links leaving the root. Use ``exclude``,
+            ``raise``, or ``follow``.
+
+    Returns:
+        Publishable file paths and their resolved sources, manifest notes, and relative
+        directory paths.
     """
     if external_symlinks not in _EXTERNAL_SYMLINK_MODES:
         raise ValueError(f"external_symlinks must be one of {_EXTERNAL_SYMLINK_MODES}")
@@ -285,9 +317,17 @@ def copy_native_tree(
     """Copy a native artifact tree without silently following links out of it.
 
     Links resolving inside ``source`` are copied as their content. Special files
-    (FIFOs, sockets, devices) and dangling links are never copied. Returns manifest notes listing
-    relative paths of excluded or followed external links and skipped
-    non-regular files.
+    (FIFOs, sockets, devices) and dangling links are skipped.
+
+    Args:
+        source: Native directory to read.
+        dest: Directory where the mirrored layout and file contents are written.
+        external_symlinks: Whether to skip external link targets, reject them, or copy
+            their contents.
+
+    Returns:
+        Manifest notes listing followed or excluded external links and skipped
+        non-regular paths.
     """
     files, notes, directories = _walk_native_tree(source, external_symlinks)
     dest.mkdir(parents=True, exist_ok=True)
@@ -325,6 +365,21 @@ def publish_run(
     Failed/cancelled/incomplete attempts are terminal and inspectable but do not
     receive ``RUN_COMPLETE`` and are therefore never reusable as successful
     computations.
+
+    Args:
+        destination: New bundle directory. Its parent hosts the staging directory until
+            publication.
+        resolved: Measurement and native configuration associated with the result.
+        result: Terminal status, metrics, samples, and diagnostics to preserve.
+        context: Execution context whose persistable metadata describes the attempt.
+        native_dir: Original native artifacts to include, when available.
+        external_symlinks: Policy for native links whose targets are outside the
+            artifact directory.
+        attempt_metadata: Extra attempt fields or replacements for the generated values.
+        manifest_notes: Notes to carry forward from an earlier artifact copy.
+
+    Returns:
+        The published bundle. Successful results carry a completion marker.
     """
     destination = Path(destination).expanduser().resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)

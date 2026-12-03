@@ -150,7 +150,17 @@ MAGNET_CHECKS = {
 
 
 def collect_checks(root: Path, gates: dict[str, str]) -> dict:
-    """Missing, skipped, failed or ambiguous required evidence is FAIL."""
+    """Missing, skipped, failed or ambiguous required evidence is FAIL.
+
+    Args:
+        root: Acceptance run directory containing JUnit reports and any MAGNET check
+            bindings.
+        gates: Acceptance gate names and their recorded pass or fail status.
+
+    Returns:
+        Per-check decisions with their supporting test cases and hashes of the input
+        evidence.
+    """
     cases, sources = {}, {}
     for gate in gates:
         path = root / (gate + ".xml")

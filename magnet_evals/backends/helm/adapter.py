@@ -97,7 +97,14 @@ def _native_symbols() -> dict[str, Any]:
 
 
 def build_run_entry(request: EvaluationRequest) -> str:
-    """HELM run-entry description: the task entry plus the bound primary model."""
+    """HELM run-entry description: the task entry plus the bound primary model.
+
+    Args:
+        request: Requested HELM task and its primary model binding.
+
+    Returns:
+        A native run entry that binds the requested model to the task.
+    """
     task = request.task.strip()
     if _MODEL_ARG.search(task):
         raise RequestValidationError(
@@ -365,6 +372,13 @@ class HelmBackend:
 
         The child inherits the worker's process group, so the runner's
         SIGINT-first cancellation reaches HELM directly.
+
+        Args:
+            resolved: Resolved run entry and native configuration for the measurement.
+            context: Attempt directory and runtime settings for the HELM process.
+
+        Returns:
+            The normalized run, including any incomplete or failed native records.
         """
         if resolved.request.engine != self.key:
             raise RequestValidationError(

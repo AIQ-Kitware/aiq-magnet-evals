@@ -42,7 +42,10 @@ def double():
         """Double an integer value.
 
         Args:
-            value: Integer to double.
+            value: Input to double as part of the scripted tool exchange.
+
+        Returns:
+            The doubled value as tool output.
         """
         return str(value * 2)
 

@@ -26,7 +26,15 @@ def record_project(work_dir: Path, trial_name: str) -> str:
 
 
 def cleanup_owned_docker(work_dir: Path) -> dict[str, Any]:
-    """Remove only journaled projects with an attempt-owned Compose directory."""
+    """Remove only journaled projects with an attempt-owned Compose directory.
+
+    Args:
+        work_dir: Attempt directory containing the ownership journal and receiving the
+            cleanup report.
+
+    Returns:
+        Removed container IDs and errors recorded per ownership entry.
+    """
     removed, errors = [], []
 
     def docker(*args: str) -> str:

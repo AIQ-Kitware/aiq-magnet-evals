@@ -47,7 +47,14 @@ for _command, _cli in (
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Console entry point (``aiq-magnet-evals``); returns the exit status."""
+    """Dispatch the public evaluator command line.
+
+    Args:
+        argv: Arguments after the program name. Omit to read the process arguments.
+
+    Returns:
+        The command exit status. Evaluator errors reported to stderr produce status 1.
+    """
     try:
         return AiqMagnetEvalsCLI.main(argv=argv)
     except AiqEvalsError as ex:

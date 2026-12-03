@@ -14,7 +14,12 @@ from magnet_evals.probes.model import ProbeRecord, ProbeStatus
 
 
 def host_facts() -> dict[str, Any]:
-    """Capture non-secret host facts useful for reproducing a probe."""
+    """Capture non-secret host facts useful for reproducing a probe.
+
+    Returns:
+        Runtime description including platform details, the Python version, and
+        interpreter location.
+    """
     return {
         "python": sys.version.split()[0],
         "python_executable": str(Path(sys.executable).resolve()),

@@ -99,7 +99,7 @@ async def ensure_evaluation_async(
     lock_held: bool = False,
     expected_import_identity: str | None = None,
 ) -> EnsureOutcome:
-    """See the module docstring.
+    """Obtain a stored, executed, or imported evaluation result.
 
     ``lock_held=True`` means the caller already holds this acquisition's lock
     (``store.acquisition_lock``) in another process, for example a scheduler
@@ -111,6 +111,29 @@ async def ensure_evaluation_async(
     caller identified (e.g. at scheduling time): an import of anything else
     raises :class:`~magnet_evals.errors.ImportIdentityMismatch` before it is
     normalized or published.
+
+    Args:
+        request: Evaluation to acquire. An already resolved request supplies the
+            measurement identity directly.
+        store: Store or root directory for lookup, attempts, and publication.
+        env: Environment values to inject into the worker, including credentials.
+        worker_python: Interpreter of the native runtime. Omit to use the caller's
+            runtime.
+        timeout_seconds: Time limit for each worker invocation.
+        import_source: Native artifacts to acquire by content. Omit to acquire an
+            executed result.
+        allow_external_symlinks: Whether a trusted import may include targets outside
+            its source directory.
+        model_endpoints: Runtime URL overrides keyed by model role.
+        verify_checksums: Whether to verify stored file checksums before reusing a
+            bundle.
+        lock_held: Whether the caller already holds the execution acquisition lock.
+        expected_import_identity: Expected content digest of the imported artifacts,
+            when supplied by the caller.
+
+    Returns:
+        The acquisition action and its bundle, with the resolved measurement, reuse
+        decision, and any new attempt.
     """
     store = store if isinstance(store, ResultStore) else ResultStore(store)
     # Operational context; output_dir is replaced by the attempt location.
@@ -255,7 +278,16 @@ async def _ensure_import(
 async def _held_or_acquire(
     store: ResultStore, lock_held: bool, digest: str
 ) -> AsyncGenerator[bool, None]:
-    """Yield whether we waited; take the acquisition lock unless the caller holds it."""
+    """Hold an acquisition lock for the duration of the context.
+
+    Args:
+        store: Store whose acquisition lock protects publication.
+        lock_held: Whether the caller already holds the lock.
+        digest: Measurement digest identifying the lock.
+
+    Yields:
+        Whether this invocation waited for another holder.
+    """
     if lock_held:
         yield False
         return
@@ -280,7 +312,19 @@ def ensure_evaluation(
     store: ResultStore | str | Path,
     **kwargs: Unpack[_EnsureOptions],
 ) -> EnsureOutcome:
-    """Synchronous facade; use ``ensure_evaluation_async`` inside an event loop."""
+    """Acquire an evaluation result from synchronous code.
+
+    Use :func:`ensure_evaluation_async` inside an event loop.
+
+    Args:
+        request: Evaluation to acquire, optionally already resolved.
+        store: Store or root directory for lookup and publication.
+        **kwargs: Worker, import, and reuse options accepted by
+            :func:`ensure_evaluation_async`.
+
+    Returns:
+        The acquisition action and resulting run, with reuse and attempt details.
+    """
     try:
         asyncio.get_running_loop()
     except RuntimeError:

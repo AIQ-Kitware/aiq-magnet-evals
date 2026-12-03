@@ -15,7 +15,17 @@ async def finish_in_thread(
     *args: _P.args,
     **kwargs: _P.kwargs,
 ) -> _T:
-    """Wait for a blocking operation before its caller releases resources."""
+    """Wait for a blocking operation before its caller releases resources.
+
+    Args:
+        func: Blocking operation to run in a thread. Caller cancellation waits for it to
+            finish before propagating.
+        *args: Positional arguments forwarded to the operation.
+        **kwargs: Keyword arguments forwarded to the operation.
+
+    Returns:
+        The operation's result when the caller was able to wait normally.
+    """
     task = asyncio.create_task(asyncio.to_thread(func, *args, **kwargs))
     try:
         return await asyncio.shield(task)

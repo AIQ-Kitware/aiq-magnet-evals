@@ -33,7 +33,16 @@ def _numeric(value: Any) -> float | None:
 def _metric_records(
     task: str, metrics: Any, *, denominator: int | None
 ) -> tuple[MetricRecord, ...]:
-    """Preserve OLMo's metric -> scorer nesting without silent flattening."""
+    """Preserve OLMo's metric -> scorer nesting without silent flattening.
+
+    Args:
+        task: Task whose metrics are being normalized.
+        metrics: Native metrics organized by metric name and scorer.
+        denominator: Observed sample count associated with the aggregates, when known.
+
+    Returns:
+        Metric records preserving the scorer and metric names.
+    """
     rows: list[MetricRecord] = []
     if not isinstance(metrics, Mapping):
         return ()
@@ -95,7 +104,14 @@ def _coverage(task_data: Mapping[str, Any]) -> CoverageFacts:
 
 
 def _task_items(data: Mapping[str, Any]) -> Iterable[tuple[str, Mapping[str, Any]]]:
-    """Accept both AsyncEvalRunner return dicts and serialized metrics.json."""
+    """Accept both AsyncEvalRunner return dicts and serialized metrics.json.
+
+    Args:
+        data: Native runner output or saved metrics payload containing task entries.
+
+    Yields:
+        Each task name and its native result fields.
+    """
     tasks = data.get("tasks", {})
     if isinstance(tasks, Mapping):
         for task, task_data in tasks.items():
@@ -314,6 +330,13 @@ def _task_for_prediction_file(stem: str, tasks: list[str]) -> str:
     Substring matching is wrong when one task name prefixes another
     (``aiq_p1_local`` vs ``aiq_p1_local_alt``). An unmatched stem is retained
     as-is rather than being guessed onto a record.
+
+    Args:
+        stem: Prediction filename with the ``-predictions.jsonl`` suffix removed.
+        tasks: Task specs observed in the native metrics.
+
+    Returns:
+        The uniquely matched task spec, or the original stem if no unique match exists.
     """
     exact = [task for task in tasks if _sanitize_spec(task) == stem]
     if len(exact) == 1:
@@ -331,7 +354,15 @@ def _task_for_prediction_file(stem: str, tasks: list[str]) -> str:
 def attach_prediction_files(
     result: EvaluationResult, native_dir: Path
 ) -> EvaluationResult:
-    """Load native ``*-predictions.jsonl`` files and attach normalized samples."""
+    """Load native ``*-predictions.jsonl`` files and attach normalized samples.
+
+    Args:
+        result: Result whose task records and existing samples guide attachment.
+        native_dir: Native directory to search for prediction files.
+
+    Returns:
+        The result with previously unseen task/sample pairs appended.
+    """
     existing = list(result.samples)
     seen = {(sample.task, sample.sample_id) for sample in existing}
     added: list[SampleRecord] = []
