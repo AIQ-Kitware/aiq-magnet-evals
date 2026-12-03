@@ -6,7 +6,7 @@ source references.
 
 | Deck | Audience | Takeaway | Slides | Build |
 | --- | --- | --- | ---: | --- |
-| Benchmarks in MAGNET | MAGNET users and developers | Configure and run a benchmark, find the results, and understand which formats MAGNET and Every Eval Ever use. | 12 | `npm run build:technical` |
+| MAGNET benchmark execution | MAGNET users and developers | Configure and run a benchmark, find the results, and understand which formats MAGNET and Every Eval Ever use. | 12 | `npm run build:technical` |
 | Who is aiq-magnet-evals for? | New evaluation collaborators and reviewers | Find your role, the artifact you need, and where to start. | 6 | `npm run build:who` |
 | What is aiq-magnet-evals? | Technical newcomers | Follow an example request through native resolution, reuse or execution, and bundle readout. | 9 | `npm run build:what` |
 | Why aiq-magnet-evals? | Leads weighing adoption | Decide whether reuse, handoffs, or separate runtimes justify a pilot. | 6 | `npm run build:why` |

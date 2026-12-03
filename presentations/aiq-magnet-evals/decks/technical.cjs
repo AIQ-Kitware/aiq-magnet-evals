@@ -1,19 +1,69 @@
 const {makeDeck, C, MONO, REPO, LEFT, WIDTH} = require('../layout.cjs');
+const Prism = require('prismjs');
+require('prismjs/components/prism-bash');
+require('prismjs/components/prism-json');
+require('prismjs/components/prism-yaml');
 
 const MAGNET_SOURCE = 'https://github.com/Erotemic/aiq-magnet/blob/a1b93b177189bea2e2fd0e3892f9d9f6ac0fcff4';
 const MAGNET_EXAMPLE = MAGNET_SOURCE + '/magnet/examples/aiq_evals';
 const EEE_HARBOR = 'https://github.com/evaleval/every_eval_ever/pull/374';
 
+const SYNTAX_COLORS = {
+    'assign-left': 'FFC1AA',
+    boolean: 'FFD68F',
+    command: C.cyan,
+    function: C.cyan,
+    key: '9EDBFF',
+    number: 'FFD68F',
+    operator: 'A8C1CE',
+    parameter: 'FFD68F',
+    property: '9EDBFF',
+    punctuation: 'A8C1CE',
+    scalar: 'BAE9BF',
+    string: 'BAE9BF',
+    variable: 'FFC1AA',
+};
+
+Prism.languages.insertBefore('bash', 'function', {
+    command: {
+        pattern: /(^[ \t]*)(?:aiq-magnet-evals|magnet)(?=[ \t])/m,
+        lookbehind: true,
+    },
+});
+
+function syntaxRuns(tokens, color = C.light) {
+    return tokens.flatMap(token => {
+        if (typeof token === 'string') {
+            return {text: token, options: {color}};
+        }
+        return syntaxRuns([].concat(token.content), SYNTAX_COLORS[token.type] ?? color);
+    });
+}
+
+function highlightedCode(source, language) {
+    const tokens = Prism.tokenize(source, Prism.languages[language]);
+    // Give PowerPoint explicit breaks so a multiline token cannot split a
+    // line before the next token has been added to it.
+    return syntaxRuns(tokens).flatMap(({text, options}) =>
+        text.split('\n').flatMap((line, i, lines) => {
+            const breakLine = i < lines.length - 1;
+            return line || breakLine ? [{text: line, options: {...options, breakLine}}] : [];
+        })
+    );
+}
+
 module.exports = async function buildTechnical() {
     const {text, rectangle, arrow, slide, card, band, notes, cover, coverBand, write} = makeDeck({
-        title: 'Benchmarks in MAGNET',
+        title: 'MAGNET benchmark execution',
         subject: 'aiq-magnet-evals technical overview',
         filename: 'aiq-magnet-evals-technical-overview.pptx',
     });
 
-    function code(page, lines, x, y, w, h, fontSize = 16) {
+    function code(page, lines, x, y, w, h, fontSize = 16, language = null) {
         rectangle(page, x, y, w, h, C.dark);
-        text(page, lines.join('\n'), x + 0.22, y + 0.16, w - 0.44, h - 0.32, {
+        const source = lines.join('\n');
+        const content = language ? highlightedCode(source, language) : source;
+        text(page, content, x + 0.22, y + 0.16, w - 0.44, h - 0.32, {
             fontFace: MONO, fontSize, color: C.light, valign: 'top',
         });
     }
@@ -33,7 +83,7 @@ module.exports = async function buildTechnical() {
 
     {
         const page = cover(
-            'Benchmarks in MAGNET',
+            'MAGNET benchmark execution',
             'A technical overview of aiq-magnet-evals, from the benchmark request to the files it writes.',
         );
         coverBand(page, 'Choose a task and a model. Run the engine. Read the result.');
@@ -43,7 +93,7 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('One task, one model, one saved run', 'The shipped Inspect example exercises the full path with a single sample.');
+        const page = slide('Inspect example inputs and results', 'The shipped Inspect example exercises the full path with a single sample.');
         code(page, ['Prompt    Two plus two?', 'Target   4', 'Reply    4'], LEFT, 2.47, 5.21, 2.2, 22);
         rows(page, [
             ['match', 'accuracy = 1.0'],
@@ -59,19 +109,21 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('What you specify in the recipe', 'MAGNET converts the evaluation node’s inputs into a request for the engine.');
+        const page = slide('MAGNET EvaluationNode configuration', 'The general-purpose aiq-magnet-evals node runs an Inspect scored-generation task here.');
         code(page, [
-            'algo_params:',
-            '  engine: inspect_ai',
-            '  task: >-',
-            '    python:magnet_evals.examples.inspect_tasks:generation',
-            '  data_revision: example-v1',
-            '  models:',
-            '  - role: primary',
-            '    provider: aiq_example',
-            '    model: local',
-            '    revision: local-v1',
-        ], LEFT, 2.28, 7.56, 3.5, 14);
+            'evaluate:',
+            '  class: magnet.backends.aiq_evals.EvaluationNode',
+            '  algo_params:',
+            '    engine: inspect_ai',
+            '    task: >-',
+            '      python:magnet_evals.examples.inspect_tasks:generation',
+            '    data_revision: example-v1',
+            '    models:',
+            '    - role: primary',
+            '      provider: aiq_example',
+            '      model: local',
+            '      revision: local-v1',
+        ], LEFT, 2.28, 7.56, 3.5, 14, 'yaml');
         text(page, 'Task and data', 8.48, 2.39, 4.17, 0.38, {fontSize: 22, bold: true, color: C.blue});
         text(page, 'Choose an engine-specific task. Pin the task, data, and model versions for reuse.',
             8.48, 2.91, 4.13, 1.07, {fontSize: 18, valign: 'top'});
@@ -80,13 +132,13 @@ module.exports = async function buildTechnical() {
             8.48, 4.63, 4.13, 1.1, {fontSize: 18, valign: 'top'});
         band(page, 'The engine runs and scores the task. The model provider supplies its answers.');
         notes(page,
-            'This excerpt omits registration_modules and select. Use the linked recipe for the complete example. Reuse needs a task revision or a source digest, a data revision, a model revision or cache token for every role, and known engine provenance. Engine, task, model and generation options form the request. A worker interpreter and credentials are operational settings.',
+            'The evaluate node under kwdagger.pipeline.nodes uses the general MAGNET EvaluationNode class. The chosen engine and task determine whether it runs scored generation or an agentic benchmark. This excerpt omits registration_modules, select, and perf_params. Use the linked recipe for the complete example. Reuse needs a task revision or a source digest, a data revision, a model revision or cache token for every role, and known engine provenance. The worker interpreter and credentials are operational settings.',
             'docs/api.md#request-schema-1', 'examples/inspect_generation_request.json',
             MAGNET_EXAMPLE + '/inspect_generation.yaml');
     }
 
     {
-        const page = slide('The task chooses where to get its data', 'The worker must be able to read whatever data the task uses.');
+        const page = slide('Dataset sources by task', 'The worker must be able to read whatever data the task uses.');
         rows(page, [
             ['Built-in benchmark', 'The SWE-bench Verified task asks Inspect-Evals for the pinned dataset and selects the requested instances.'],
             ['Your own data', 'An Inspect Python task can load your CSV or JSON, define scoring, and accept a path through task_options.'],
@@ -100,12 +152,12 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('Execute the example from MAGNET', 'Run this from the MAGNET checkout with an Inspect worker available.');
+        const page = slide('MAGNET CLI execution', 'Run this from the MAGNET checkout with an Inspect worker available.');
         code(page, [
             'magnet evaluate_new magnet/examples/aiq_evals/inspect_generation.yaml \\',
             '    --backend tmux --output_path ./eval-demo \\',
             "    --params='matrix: {evaluate.worker_python: /path/to/inspect/bin/python}'",
-        ], LEFT, 2.35, WIDTH, 1.6, 16);
+        ], LEFT, 2.35, WIDTH, 1.6, 16, 'bash');
         card(page, LEFT, 4.22, 5.9, 1.95, 'Engine environment',
             'For this recipe, install Inspect 0.3.272 in the worker.');
         card(page, LEFT + 6.19, 4.22, 5.9, 1.95, 'Model serving',
@@ -120,15 +172,15 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('Run the same task with the standalone CLI', 'Set up the two environments in the evaluator README, then run from this repository.');
-        code(page, ['store=$(mktemp -d)'], LEFT, 2.27, WIDTH, 0.57, 16);
+        const page = slide('Idempotency and result reuse', 'For a reusable measurement, repeated ensure calls return the same saved bundle.');
+        code(page, ['store=$(mktemp -d)'], LEFT, 2.27, WIDTH, 0.57, 16, 'bash');
         text(page, 'Run this command twice with the same store', LEFT, 3.02, WIDTH, 0.34, {
             fontSize: 19, bold: true, color: C.blue,
         });
         code(page, [
             'aiq-magnet-evals ensure examples/inspect_generation_request.json \\',
             '    --store "$store" --worker-python .venv-inspect/bin/python',
-        ], LEFT, 3.47, WIDTH, 1.22, 16);
+        ], LEFT, 3.47, WIDTH, 1.22, 16, 'bash');
         rows(page, [
             ['First call', 'action = executed, status = succeeded'],
             ['Second call', 'action = reused, same path under runs/'],
@@ -143,7 +195,7 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('What happens when the job runs', 'A MAGNET node and the standalone CLI both call the evaluator.');
+        const page = slide('Evaluation execution lifecycle', 'A MAGNET EvaluationNode and the standalone CLI both call the evaluator.');
         const stages = [
             ['Resolve', 'The worker loads the task and identifies the exact evaluation.'],
             ['Get the run', 'Reuse a matching bundle, execute and score, or import native files.'],
@@ -165,7 +217,7 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('Where the run lives', 'The saved path points to a directory containing the full evaluation.');
+        const page = slide('Result paths and store layout', 'The saved path points to a directory containing the full evaluation.');
         rows(page, [
             ['MAGNET', 'Open evaluation.json in the node output. Follow run_path to the saved bundle.'],
             ['Standalone ensure', 'Follow path in the command’s JSON output. The --store argument sets the root.'],
@@ -185,7 +237,7 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('Each bundle has common JSON and native files', 'Use the JSON for routine readout. Open the native files for engine-specific detail.');
+        const page = slide('Run bundle files and formats', 'Use the JSON for routine readout. Open the native files for engine-specific detail.');
         rows(page, [
             ['resolved_request.json', 'Resolved configuration and measurement identity.'],
             ['results.json', 'EvaluationResult with metrics, sample records, coverage, status, and diagnostics.'],
@@ -200,7 +252,7 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('What to expect in results.json', 'The Inspect example succeeded with one saved sample and two accuracy values.');
+        const page = slide('Result schema, metrics, and coverage', 'The Inspect example succeeded with one saved sample and two accuracy values.');
         code(page, [
             '{',
             '  "status": "succeeded",',
@@ -212,7 +264,7 @@ module.exports = async function buildTechnical() {
             '    }',
             '  }]',
             '}',
-        ], LEFT, 2.27, 5.48, 3.3, 15);
+        ], LEFT, 2.27, 5.48, 3.3, 15, 'json');
         text(page, 'Coverage and result excerpt', LEFT, 5.72, 5.48, 0.3, {fontSize: 15, color: C.muted});
         const results = [
             ['accuracy / match', '1.0'],
@@ -236,15 +288,15 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('Find the score you need', 'One saved result can answer several questions.');
-        code(page, ['aiq-magnet-evals show BUNDLE'], LEFT, 2.29, WIDTH, 0.7, 17);
+        const page = slide('Metric selection in MAGNET', 'The bundle can contain several scores for the same task.');
+        code(page, ['aiq-magnet-evals show BUNDLE'], LEFT, 2.29, WIDTH, 0.7, 17, 'bash');
         text(page, 'Replace BUNDLE with the run directory. In Python, use load_run and select_metrics.',
             LEFT, 3.19, WIDTH, 0.46, {fontSize: 18});
         code(page, [
             'select:',
             '  scorer: match',
             '  metric: accuracy',
-        ], LEFT, 4.05, 5, 1.48, 17);
+        ], LEFT, 4.05, 5, 1.48, 17, 'yaml');
         arrow(page, 5.77, 6.44, 4.79);
         text(page, 'metrics.evaluate.score = 1.0', 6.65, 4.19, 6.03, 0.55, {
             fontFace: MONO, fontSize: 19, bold: true, color: C.teal,
@@ -259,7 +311,7 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('Where Every Eval Ever fits', 'The evaluator has a built-in normalization path. EEE is a separate export format.');
+        const page = slide('Every Eval Ever interoperability', 'The evaluator has a built-in normalization path. EEE is a separate export format.');
         rows(page, [
             ['Used by MAGNET today', 'Adapters normalize results. MAGNET reads results.json, and reviewers can open the original files in native/.'],
             ['Earlier EEE experiments', 'ADR-0008 kept our schema after fixture conversion lost or could not represent some required fields.'],
