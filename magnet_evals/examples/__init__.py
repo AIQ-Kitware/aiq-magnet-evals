@@ -1,7 +1,7 @@
 """Installed, deterministic example tasks for each engine.
 
 These modules let the example requests (``examples/*.json``) and MAGNET's
-``magnet/examples/aiq_evals`` recipes run from an installed package, without a
+``magnet/examples/magnet_evals`` recipes run from an installed package, without a
 source checkout. Each engine module imports its engine at import time, so it is
 only ever imported inside that engine's worker (through ``task_modules`` /
 ``registration_modules`` or a ``python:`` task reference):

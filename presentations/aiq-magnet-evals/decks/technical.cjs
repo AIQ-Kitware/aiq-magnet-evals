@@ -4,8 +4,8 @@ require('prismjs/components/prism-bash');
 require('prismjs/components/prism-json');
 require('prismjs/components/prism-yaml');
 
-const MAGNET_SOURCE = 'https://github.com/Erotemic/aiq-magnet/blob/a1b93b177189bea2e2fd0e3892f9d9f6ac0fcff4';
-const MAGNET_EXAMPLE = MAGNET_SOURCE + '/magnet/examples/aiq_evals';
+const MAGNET_SOURCE = 'https://github.com/Erotemic/aiq-magnet/blob/f33597bea21323122017f1eefba44add366042ae';
+const MAGNET_EXAMPLE = MAGNET_SOURCE + '/magnet/examples/magnet_evals';
 const EEE_HARBOR = 'https://github.com/evaleval/every_eval_ever/pull/374';
 
 const SYNTAX_COLORS = {
@@ -109,10 +109,25 @@ module.exports = async function buildTechnical() {
     }
 
     {
-        const page = slide('MAGNET EvaluationNode configuration', 'The general-purpose aiq-magnet-evals node runs an Inspect scored-generation task here.');
+        const page = slide('Responsibilities', 'From a MAGNET recipe to the evidence used in a claim.');
+        rows(page, [
+            ['MAGNET', 'EvaluationNode turns recipe inputs into a request. MAGNET selects the eligible score for the claim.'],
+            ['kwdagger', 'Builds the dependency graph, schedules commands, and skips completed nodes using their declared outputs.'],
+            ['magnet_evals', 'Resolves the request, obtains a result by reuse, execution, or import, and writes the run bundle.'],
+            ['Benchmark engine', 'Loads the task data, runs the solver, scores its outputs, and writes native logs.'],
+            ['infer-stack (optional)', 'Serves the model when the recipe requests a lease. The engine calls the model endpoint.'],
+        ], {step: 0.88});
+        notes(page,
+            'Trace one recipe through the five responsibilities. MAGNET owns EvaluationNode and claim readout. kwdagger builds the command from declared inputs and delegates execution to the queue. The evaluator calls the native engine in its worker environment as needed and saves common JSON with original native artifacts. The engine owns benchmark behavior and grading. A compatible engine can call an existing endpoint, or MAGNET can lease one through infer-stack.',
+            'docs/planning/architecture.md', 'docs/adrs/0013-offline-command-planning.md',
+            MAGNET_SOURCE + '/magnet/backends/magnet_evals/pipeline.py', MAGNET_EXAMPLE + '/README.md');
+    }
+
+    {
+        const page = slide('MAGNET EvaluationNode configuration', 'This example configures the evaluator node for Inspect scored generation.');
         code(page, [
             'evaluate:',
-            '  class: magnet.backends.aiq_evals.EvaluationNode',
+            '  class: magnet.backends.magnet_evals.EvaluationNode',
             '  algo_params:',
             '    engine: inspect_ai',
             '    task: >-',
@@ -154,7 +169,7 @@ module.exports = async function buildTechnical() {
     {
         const page = slide('MAGNET CLI execution', 'Run this from the MAGNET checkout with an Inspect worker available.');
         code(page, [
-            'magnet evaluate_new magnet/examples/aiq_evals/inspect_generation.yaml \\',
+            'magnet evaluate_new magnet/examples/magnet_evals/inspect_generation.yaml \\',
             '    --backend tmux --output_path ./eval-demo \\',
             "    --params='matrix: {evaluate.worker_python: /path/to/inspect/bin/python}'",
         ], LEFT, 2.35, WIDTH, 1.6, 16, 'bash');
@@ -233,7 +248,7 @@ module.exports = async function buildTechnical() {
         notes(page,
             'The node writes evaluation.json in its kwdagger output for a successful native result. Its store defaults to _aiq_evals_store under the kwdagger root and can be set by perf_params.store_dpath. An execution that publishes a failed result records attempt_summary.json in the node and preserves the bundle in attempts/. Successful non-reusable executions also return the attempt path. The store segregates unkeyed attempts. The two reusable store prefixes have different identity contracts.',
             'docs/api.md#result-store-layout', 'magnet_evals/store.py',
-            MAGNET_SOURCE + '/magnet/backends/aiq_evals/pipeline.py');
+            MAGNET_SOURCE + '/magnet/backends/magnet_evals/pipeline.py');
     }
 
     {

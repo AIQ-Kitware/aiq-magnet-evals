@@ -99,7 +99,7 @@ including the scope of the recorded acceptance runs.
 
 ## MAGNET
 
-MAGNET's `magnet.backends.aiq_evals.EvaluationNode` schedules work and selects
+MAGNET's `magnet.backends.magnet_evals.EvaluationNode` schedules work and selects
 claim evidence. This package obtains the evaluation and preserves its
 artifacts. The [integration plan](docs/planning/aiq-magnet-integration-plan.md)
 and [integration evidence](docs/planning/integration-evidence.md) describe how
