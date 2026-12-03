@@ -1,4 +1,5 @@
 const {makeDeck, C, MONO, REPO, LEFT, WIDTH} = require('../layout.cjs');
+const exampleRequest = require('../../../examples/inspect_generation_request.json');
 
 module.exports = async function buildWhat() {
     const {text, rectangle, arrow, slide, card, band, notes, cover, write} = makeDeck({
@@ -90,7 +91,54 @@ module.exports = async function buildWhat() {
     }
 
     {
-        const page = slide('How one request gets a result', 'Resolution identifies the measurement in the native environment.');
+        const page = slide(
+            'How the worker resolves a request',
+            'The request describes the measurement. The job supplies the runtime.',
+        );
+        const model = exampleRequest.models.find(binding => binding.role === 'primary');
+        const fields = [
+            ['Engine', exampleRequest.engine],
+            ['Task factory', exampleRequest.task.split(':').at(-1)],
+            ['Data revision', exampleRequest.data_revision],
+            ['Primary model', `${model.provider}/${model.model}`],
+            ['Model revision', model.revision],
+        ];
+        rectangle(page, LEFT, 2.23, 5.05, 3.5, C.dark);
+        text(page, 'Inspect example request', LEFT + 0.22, 2.44, 4.61, 0.43, {
+            fontSize: 21, bold: true, color: C.cyan,
+        });
+        fields.forEach(([label, value], i) => {
+            const y = 3.04 + i * 0.45;
+            text(page, label, LEFT + 0.22, y, 1.56, 0.31, {fontSize: 15, color: C.light});
+            text(page, value, LEFT + 1.83, y, 3, 0.31, {
+                fontFace: MONO, fontSize: 15, color: C.white,
+            });
+        });
+        arrow(page, 5.76, 6.22, 3.98);
+        const steps = [
+            ['Start the native worker', 'The job uses --worker-python to select the Inspect environment.'],
+            ['Build native settings', 'The adapter loads the task factory and binds the model, generation, and engine options.'],
+            ['Identify the measurement', 'The resolved settings, revisions, and source digests form the store key.'],
+        ];
+        steps.forEach(([title, detail], i) => {
+            const y = 2.23 + i * 1.19;
+            rectangle(page, 6.31, y, 6.4, 1.11, C.white, C.border);
+            text(page, title, 6.51, y + 0.1, 6, 0.31, {
+                fontSize: 19, bold: true, color: C.blue,
+            });
+            text(page, detail, 6.51, y + 0.44, 6, 0.56, {
+                fontSize: 16, valign: 'top',
+            });
+        });
+        band(page, 'A new model revision changes the store key. An endpoint URL change alone keeps it.');
+        notes(page,
+            'The left-hand panel shows selected fields from the runnable quickstart request. Its task reference is python:magnet_evals.examples.inspect_tasks:generation. The worker imports that module and its registrations, resolves the model to aiq_example/local, and uses a digest of the task source for task identity. The measurement also includes the engine version, adapter source, and native configuration. The job supplies the worker interpreter, endpoint addresses, and credentials as operational settings. If an endpoint starts serving different weights, update the model revision or cache token. Unknown identity inputs prevent reuse.',
+            'examples/inspect_generation_request.json', 'magnet_evals/backends/inspect_ai/adapter.py',
+            'magnet_evals/identity.py', 'magnet_evals/runner.py', 'docs/planning/architecture.md#identities');
+    }
+
+    {
+        const page = slide('When can the store reuse a result?', 'A hit returns the existing bundle. A miss follows the requested operation.');
         const columns = [
             [LEFT, 3.34, 'Requested operation'],
             [LEFT + 3.47, 4.34, 'Look for a validated result'],

@@ -6,7 +6,7 @@ alone and has speaker notes with repository source references.
 | Deck | Audience | Takeaway | Slides | Build |
 | --- | --- | --- | ---: | --- |
 | Who is aiq-magnet-evals for? | New evaluation collaborators and reviewers | Find your role, the artifact you need, and where to start. | 6 | `npm run build:who` |
-| What is aiq-magnet-evals? | Technical newcomers | Follow a request through native execution or reuse to a saved run bundle. | 8 | `npm run build:what` |
+| What is aiq-magnet-evals? | Technical newcomers | Follow an example request through native resolution, reuse or execution, and bundle readout. | 9 | `npm run build:what` |
 | Why aiq-magnet-evals? | Leads weighing adoption | Decide whether reuse, handoffs, or separate runtimes justify a pilot. | 6 | `npm run build:why` |
 
 ## Build
