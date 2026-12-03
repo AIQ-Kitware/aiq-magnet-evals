@@ -214,7 +214,7 @@ module.exports = async function buildWhat() {
     {
         const page = slide('Try one evaluation', 'The README quickstart uses a deterministic local Inspect example.');
         rectangle(page, LEFT, 2.3, WIDTH, 1.38, C.dark);
-        text(page, '"$cli" ensure examples/inspect_generation_request.json \\\n    --store "$store" --worker-python "$worker"',
+        text(page, 'store=$(mktemp -d)\naiq-magnet-evals ensure examples/inspect_generation_request.json \\\n    --store "$store" --worker-python .venv-inspect/bin/python',
             LEFT + 0.25, 2.52, WIDTH - 0.5, 0.94, {
                 fontFace: MONO, fontSize: 17, color: C.light, valign: 'top',
             });
@@ -224,7 +224,7 @@ module.exports = async function buildWhat() {
             fontSize: 19, bold: true, color: C.blue, hyperlink: {url: REPO + '#quickstart'},
         });
         notes(page,
-            'Use the separate CLI and pinned Inspect worker environments in the README, and start with a fresh store. The first call reports executed. The second reports reused and returns the same path. Use aiq-magnet-evals show on that path to see records or read results through load_run in Python. This fixture needs no GPU, Docker, or API key.',
+            'Activate the CLI environment from the README quickstart and point --worker-python at the pinned Inspect environment. The first call reports executed. The second reports reused and returns the same path. Use aiq-magnet-evals show on that path to see records or read results through load_run in Python. This fixture needs no GPU, Docker, or API key.',
             'README.md#quickstart', 'examples/inspect_generation_request.json', 'docs/api.md');
     }
 

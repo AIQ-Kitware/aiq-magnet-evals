@@ -22,28 +22,30 @@ python3.11 -m venv .venv-inspect
     -c dev/environments/phase1/inspect-py311-constraints.txt 'inspect-ai==0.3.272'
 ```
 
-Use a fresh store directory for the walkthrough. The first `ensure` reports
+Activate the CLI environment to run `aiq-magnet-evals`. You can also invoke
+the same commands with `python -m magnet_evals`.
+
+Use a fresh store for the walkthrough. The first `ensure` reports
 `"action": "executed"`. The second reports `"action": "reused"` and returns
 the same bundle path.
 
 ```bash
-cli=.venv-evals/bin/aiq-magnet-evals
+source .venv-evals/bin/activate
 request=examples/inspect_generation_request.json
-worker=.venv-inspect/bin/python
 store=$(mktemp -d)
 
-"$cli" validate "$request"
-"$cli" ensure "$request" --store "$store" --worker-python "$worker"
-"$cli" ensure "$request" --store "$store" --worker-python "$worker" > "$store/reuse.json"
+aiq-magnet-evals validate "$request"
+aiq-magnet-evals ensure "$request" --store "$store" --worker-python .venv-inspect/bin/python
+aiq-magnet-evals ensure "$request" --store "$store" --worker-python .venv-inspect/bin/python > "$store/reuse.json"
 
-bundle=$(.venv-evals/bin/python -c 'import json, sys; print(json.load(sys.stdin)["path"])' < "$store/reuse.json")
-"$cli" show "$bundle"
+bundle=$(python -c 'import json, sys; print(json.load(sys.stdin)["path"])' < "$store/reuse.json")
+aiq-magnet-evals show "$bundle"
 ```
 
 The same CLI environment can read metrics from the saved bundle.
 
 ```bash
-.venv-evals/bin/python - "$bundle" <<'PY'
+python - "$bundle" <<'PY'
 import sys
 
 from magnet_evals import load_run
