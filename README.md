@@ -5,8 +5,8 @@ metrics and artifacts through one interface. Given a request and a result
 store, `ensure` resolves the measurement, reuses a matching validated result
 when available, and otherwise executes it and saves the run.
 
-The [Who, What, and Why decks](presentations/aiq-magnet-evals/README.md) cover
-roles, architecture, and adoption for different audiences.
+The [technical overview](presentations/aiq-magnet-evals/README.md) follows an
+example benchmark from a MAGNET recipe through execution and result readout.
 
 ## Quickstart
 

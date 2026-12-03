@@ -5,6 +5,7 @@
   "description": "Source-only build for the aiq-magnet-evals presentation suite",
   "scripts": {
     "build": "node build.cjs",
+    "build:technical": "node build.cjs technical",
     "build:who": "node build.cjs who",
     "build:what": "node build.cjs what",
     "build:why": "node build.cjs why",

@@ -1,4 +1,4 @@
-const decks = ['who', 'what', 'why'];
+const decks = ['technical', 'who', 'what', 'why'];
 
 async function build() {
     const requested = process.argv.slice(2);

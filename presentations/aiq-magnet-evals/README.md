@@ -1,10 +1,12 @@
 # aiq-magnet-evals presentations
 
-Choose the deck by what the audience needs to do next. Each deck stands
-alone and has speaker notes with repository source references.
+Start with the technical overview to follow a working Inspect evaluation
+from a MAGNET recipe to its saved bundle. The decks have speaker notes with
+source references.
 
 | Deck | Audience | Takeaway | Slides | Build |
 | --- | --- | --- | ---: | --- |
+| Benchmarks in MAGNET | MAGNET users and developers | Configure and run a benchmark, find the results, and understand which formats MAGNET and Every Eval Ever use. | 12 | `npm run build:technical` |
 | Who is aiq-magnet-evals for? | New evaluation collaborators and reviewers | Find your role, the artifact you need, and where to start. | 6 | `npm run build:who` |
 | What is aiq-magnet-evals? | Technical newcomers | Follow an example request through native resolution, reuse or execution, and bundle readout. | 9 | `npm run build:what` |
 | Why aiq-magnet-evals? | Leads weighing adoption | Decide whether reuse, handoffs, or separate runtimes justify a pilot. | 6 | `npm run build:why` |
@@ -18,11 +20,11 @@ cd presentations/aiq-magnet-evals
 make
 ```
 
-`make` installs the locked npm dependencies and writes the Who, What, and
-Why decks as editable PowerPoints and PDFs under `build/`. The What deck
-uses the filename stem `aiq-magnet-evals-intro`. Subsequent builds can run
-offline after dependency installation. For PowerPoints alone, use
-`npm ci` and `npm run build`.
+`make` installs the locked npm dependencies and writes editable PowerPoints
+and PDFs under `build/`. The technical overview uses the filename stem
+`aiq-magnet-evals-technical-overview`. The What deck uses
+`aiq-magnet-evals-intro`. Subsequent builds can run offline after dependency
+installation. For PowerPoints alone, use `npm ci` and `npm run build`.
 
 Git tracks the slide sources and build files. Generated decks and
 `node_modules/` are ignored.
