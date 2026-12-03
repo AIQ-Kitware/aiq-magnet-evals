@@ -17,52 +17,56 @@ class SymbolCheck:
 
 
 API_SURFACES: dict[str, tuple[SymbolCheck, ...]] = {
-    'harbor': (
-        SymbolCheck('harbor.job', 'Job.create', 'supported native job construction'),
-        SymbolCheck('harbor.job', 'Job.run', 'native asynchronous execution and cancellation'),
-        SymbolCheck('harbor.models.job.config', 'JobConfig', 'structured native job inputs'),
-    ),
-    'olmo_eval': (
+    "harbor": (
+        SymbolCheck("harbor.job", "Job.create", "supported native job construction"),
         SymbolCheck(
-            'olmo_eval.runners.asynq.runner',
-            'AsyncEvalRunner',
-            'native runner used for task lifecycle and scoring',
+            "harbor.job", "Job.run", "native asynchronous execution and cancellation"
         ),
         SymbolCheck(
-            'olmo_eval.harness.config',
-            'HarnessConfig',
-            'provider/tool/scaffold/sandbox configuration',
-        ),
-        SymbolCheck(
-            'olmo_eval.runners.common.types',
-            'TaskResult',
-            'native task result and metric/count representation',
+            "harbor.models.job.config", "JobConfig", "structured native job inputs"
         ),
     ),
-    'inspect_ai': (
+    "olmo_eval": (
         SymbolCheck(
-            'inspect_ai',
-            'eval',
-            'public evaluation entry point',
+            "olmo_eval.runners.asynq.runner",
+            "AsyncEvalRunner",
+            "native runner used for task lifecycle and scoring",
         ),
         SymbolCheck(
-            'inspect_ai',
-            'eval_retry',
-            'public retry entry point; native retry remains optional initially',
+            "olmo_eval.harness.config",
+            "HarnessConfig",
+            "provider/tool/scaffold/sandbox configuration",
         ),
         SymbolCheck(
-            'inspect_ai.log',
-            'read_eval_log',
-            'native log import/reading seam',
+            "olmo_eval.runners.common.types",
+            "TaskResult",
+            "native task result and metric/count representation",
         ),
     ),
-    'helm': (),
+    "inspect_ai": (
+        SymbolCheck(
+            "inspect_ai",
+            "eval",
+            "public evaluation entry point",
+        ),
+        SymbolCheck(
+            "inspect_ai",
+            "eval_retry",
+            "public retry entry point; native retry remains optional initially",
+        ),
+        SymbolCheck(
+            "inspect_ai.log",
+            "read_eval_log",
+            "native log import/reading seam",
+        ),
+    ),
+    "helm": (),
 }
 
 
 def resolve_symbol(module_name: str, qualname: str) -> Any:
     obj: Any = importlib.import_module(module_name)
-    for part in qualname.split('.'):
+    for part in qualname.split("."):
         obj = getattr(obj, part)
     return obj
 
@@ -72,10 +76,10 @@ def probe_api_surface(engine: str) -> list[ProbeRecord]:
     if importlib.util.find_spec(spec.module) is None:
         return [
             ProbeRecord(
-                probe=f'api-surface:{engine}',
+                probe=f"api-surface:{engine}",
                 status=ProbeStatus.BLOCKED,
-                summary=f'{spec.module} is not installed; API surface not inspected',
-                details={'engine': engine},
+                summary=f"{spec.module} is not installed; API surface not inspected",
+                details={"engine": engine},
             )
         ]
 
@@ -83,12 +87,12 @@ def probe_api_surface(engine: str) -> list[ProbeRecord]:
     if not checks:
         return [
             ProbeRecord(
-                probe=f'api-surface:{engine}',
+                probe=f"api-surface:{engine}",
                 status=ProbeStatus.INFO,
-                summary='no generic phase-1 symbol contract is frozen for this engine',
+                summary="no generic phase-1 symbol contract is frozen for this engine",
                 details={
-                    'engine': engine,
-                    'reason': 'HELM compatibility is currently fixture/materialization driven',
+                    "engine": engine,
+                    "reason": "HELM compatibility is currently fixture/materialization driven",
                 },
             )
         ]
@@ -100,30 +104,30 @@ def probe_api_surface(engine: str) -> list[ProbeRecord]:
         except (ImportError, AttributeError) as ex:
             records.append(
                 ProbeRecord(
-                    probe=f'api-symbol:{engine}:{check.module}:{check.qualname}',
+                    probe=f"api-symbol:{engine}:{check.module}:{check.qualname}",
                     status=ProbeStatus.FAIL,
-                    summary=f'missing expected public API symbol: {check.module}.{check.qualname}',
+                    summary=f"missing expected public API symbol: {check.module}.{check.qualname}",
                     details={
-                        'engine': engine,
-                        'module': check.module,
-                        'qualname': check.qualname,
-                        'purpose': check.purpose,
-                        'error': str(ex),
+                        "engine": engine,
+                        "module": check.module,
+                        "qualname": check.qualname,
+                        "purpose": check.purpose,
+                        "error": str(ex),
                     },
                 )
             )
         else:
             records.append(
                 ProbeRecord(
-                    probe=f'api-symbol:{engine}:{check.module}:{check.qualname}',
+                    probe=f"api-symbol:{engine}:{check.module}:{check.qualname}",
                     status=ProbeStatus.PASS,
-                    summary=f'found {check.module}.{check.qualname}',
+                    summary=f"found {check.module}.{check.qualname}",
                     details={
-                        'engine': engine,
-                        'module': check.module,
-                        'qualname': check.qualname,
-                        'purpose': check.purpose,
-                        'object_module': getattr(obj, '__module__', None),
+                        "engine": engine,
+                        "module": check.module,
+                        "qualname": check.qualname,
+                        "purpose": check.purpose,
+                        "object_module": getattr(obj, "__module__", None),
                     },
                 )
             )

@@ -1,4 +1,5 @@
 """Dependency-light public result readers."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -65,14 +66,14 @@ def sample_records(run: RunBundle) -> tuple[SampleRecord, ...]:
 def native_artifacts(run: RunBundle) -> tuple[ArtifactReference, ...]:
     return tuple(
         ArtifactReference.from_dict(row)
-        for row in run.manifest.get('native_artifacts', [])
+        for row in run.manifest.get("native_artifacts", [])
     )
 
 
 def normalized_artifact_identity(run: RunBundle) -> str:
-    value = run.manifest.get('normalized_artifact_identity')
+    value = run.manifest.get("normalized_artifact_identity")
     if not isinstance(value, str):
-        raise ValueError('run manifest has no normalized artifact identity')
+        raise ValueError("run manifest has no normalized artifact identity")
     return value
 
 
@@ -83,7 +84,7 @@ def trajectory_detail(sample: SampleRecord) -> dict:
     artifacts in the bundle remain the complete record. Samples normalized
     before this metadata existed report ``source=None`` and unknown omissions.
     """
-    detail = sample.native.get('trajectory_detail')
+    detail = sample.native.get("trajectory_detail")
     if isinstance(detail, dict):
         return dict(detail)
-    return {'source': None, 'omitted_native_fields': None}
+    return {"source": None, "omitted_native_fields": None}

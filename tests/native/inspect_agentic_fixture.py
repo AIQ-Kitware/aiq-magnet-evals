@@ -36,7 +36,12 @@ def crashing_tool():
 
 
 def _task(solver, **kwargs):
-    return Task(dataset=[Sample(input="Use the tool on two.", target="4")], solver=solver, scorer=match(), **kwargs)
+    return Task(
+        dataset=[Sample(input="Use the tool on two.", target="4")],
+        solver=solver,
+        scorer=match(),
+        **kwargs,
+    )
 
 
 @task

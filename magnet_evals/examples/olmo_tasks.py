@@ -42,5 +42,10 @@ class ExampleToolTask(ExampleLocalTask):
     def format_request(self, instance: Instance) -> LMRequest:
         return LMRequest(
             request_type=RequestType.CHAT,
-            messages=({"role": "user", "content": "Use aiq_example_double on two. Return only the result."},),
+            messages=(
+                {
+                    "role": "user",
+                    "content": "Use aiq_example_double on two. Return only the result.",
+                },
+            ),
         )

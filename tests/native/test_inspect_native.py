@@ -24,15 +24,24 @@ def request(task: str, log_format: str = "eval") -> EvaluationRequest:
         engine="inspect_ai",
         task=f"python:tests.native.inspect_fixture:{task}",
         models=(
-            ModelBinding(role="primary", model="local", provider="fixture", revision="local-v1"),
-            ModelBinding(role="grader", model="grader", provider="fixture", revision="local-v1"),
+            ModelBinding(
+                role="primary", model="local", provider="fixture", revision="local-v1"
+            ),
+            ModelBinding(
+                role="grader", model="grader", provider="fixture", revision="local-v1"
+            ),
         ),
         engine_options={"log_format": log_format, "eval_options": {"epochs": 2}},
     )
 
 
-@pytest.mark.parametrize("task,log_format", [("generation", "eval"), ("tool_task", "eval"), ("generation", "json")])
-def test_inspect_native_run_and_import(tmp_path: Path, task: str, log_format: str) -> None:
+@pytest.mark.parametrize(
+    "task,log_format",
+    [("generation", "eval"), ("tool_task", "eval"), ("generation", "json")],
+)
+def test_inspect_native_run_and_import(
+    tmp_path: Path, task: str, log_format: str
+) -> None:
     req = request(task, log_format)
     bundle = run_evaluation(
         req,
@@ -48,15 +57,23 @@ def test_inspect_native_run_and_import(tmp_path: Path, task: str, log_format: st
         if sample.native.get("kind") == "sample"
     )
     if task == "generation":
-        assert {metric.scorer for metric in bundle.result.records[0].metrics} == {"match", "includes"}
+        assert {metric.scorer for metric in bundle.result.records[0].metrics} == {
+            "match",
+            "includes",
+        }
     else:
         assert all(
-            any(message["role"] == "tool" and message["content"] == "4" for message in sample.trajectory["messages"])
+            any(
+                message["role"] == "tool" and message["content"] == "4"
+                for message in sample.trajectory["messages"]
+            )
             for sample in bundle.result.samples
             if sample.native.get("kind") == "sample"
         )
 
-    log = next((tmp_path / "run" / "native" / "inspect_ai" / "logs").glob(f"*.{log_format}"))
+    log = next(
+        (tmp_path / "run" / "native" / "inspect_ai" / "logs").glob(f"*.{log_format}")
+    )
     imported = import_evaluation(
         req,
         log,
@@ -64,7 +81,9 @@ def test_inspect_native_run_and_import(tmp_path: Path, task: str, log_format: st
     )
     assert imported.result.status == "succeeded"
     assert len(imported.result.samples) == len(bundle.result.samples)
-    assert (tmp_path / "import" / imported.result.diagnostics["native_logs"][0]["location"]).is_file()
+    assert (
+        tmp_path / "import" / imported.result.diagnostics["native_logs"][0]["location"]
+    ).is_file()
 
 
 def test_cancel_terminates_owned_child(tmp_path: Path) -> None:
@@ -73,7 +92,14 @@ def test_cancel_terminates_owned_child(tmp_path: Path) -> None:
         req = EvaluationRequest(
             engine="inspect_ai",
             task="python:tests.native.inspect_fixture:generation",
-            models=(ModelBinding(role="primary", model="slow", provider="fixture", revision="local-v1"),),
+            models=(
+                ModelBinding(
+                    role="primary",
+                    model="slow",
+                    provider="fixture",
+                    revision="local-v1",
+                ),
+            ),
         )
         task = asyncio.create_task(
             run_evaluation_async(
@@ -103,8 +129,12 @@ def test_cancel_terminates_owned_child(tmp_path: Path) -> None:
                 break
             await asyncio.sleep(0.1)
         else:
-            pytest.fail(f"child process {child_pid} remained running after cancellation")
-        assert (tmp_path / "cancelled" / "ATTEMPT_TERMINAL").read_text().strip() == "cancelled"
+            pytest.fail(
+                f"child process {child_pid} remained running after cancellation"
+            )
+        assert (
+            tmp_path / "cancelled" / "ATTEMPT_TERMINAL"
+        ).read_text().strip() == "cancelled"
         assert not (tmp_path / "cancelled" / "RUN_COMPLETE").exists()
 
     asyncio.run(exercise())
@@ -116,8 +146,12 @@ def test_multi_log_and_auxiliary_role(tmp_path: Path) -> None:
         engine="inspect_ai",
         task=str(source),
         models=(
-            ModelBinding(role="primary", model="local", provider="fixture", revision="local-v1"),
-            ModelBinding(role="grader", model="grader", provider="fixture", revision="local-v1"),
+            ModelBinding(
+                role="primary", model="local", provider="fixture", revision="local-v1"
+            ),
+            ModelBinding(
+                role="grader", model="grader", provider="fixture", revision="local-v1"
+            ),
         ),
         engine_options={
             "registration_modules": ["tests.native.inspect_fixture"],
@@ -130,14 +164,31 @@ def test_multi_log_and_auxiliary_role(tmp_path: Path) -> None:
     )
     assert bundle.result.status == "succeeded", bundle.result.diagnostics
     assert {record.task for record in bundle.result.records} == {
-        "generation", "tool_task", "role_task"
+        "generation",
+        "tool_task",
+        "role_task",
     }
-    assert len(list((tmp_path / "multi" / "native" / "inspect_ai" / "logs").glob("*.eval"))) == 3
-    role_samples = [sample for sample in bundle.result.samples if sample.task == "role_task" and sample.epoch]
+    assert (
+        len(
+            list((tmp_path / "multi" / "native" / "inspect_ai" / "logs").glob("*.eval"))
+        )
+        == 3
+    )
+    role_samples = [
+        sample
+        for sample in bundle.result.samples
+        if sample.task == "role_task" and sample.epoch
+    ]
     assert len(role_samples) == 2
-    assert all(sample.native["metadata"]["grader_output"] == "4" for sample in role_samples)
     assert all(
-        {event.get("model") for event in sample.trajectory["events"] if event.get("event") == "model"}
+        sample.native["metadata"]["grader_output"] == "4" for sample in role_samples
+    )
+    assert all(
+        {
+            event.get("model")
+            for event in sample.trajectory["events"]
+            if event.get("event") == "model"
+        }
         == {"fixture/grader", "fixture/local"}
         for sample in role_samples
     )
@@ -159,11 +210,17 @@ def test_explicit_epoch_reducers(tmp_path: Path) -> None:
     )
     bundle = run_evaluation(
         req,
-        ExecutionContext(output_dir=tmp_path / "reducers", worker_python=sys.executable),
+        ExecutionContext(
+            output_dir=tmp_path / "reducers", worker_python=sys.executable
+        ),
     )
     assert bundle.result.status == "succeeded", bundle.result.diagnostics
     assert {sample.epoch for sample in bundle.result.samples if sample.epoch} == {1, 2}
-    reductions = [sample for sample in bundle.result.samples if sample.native.get("kind") == "epoch_reduction"]
+    reductions = [
+        sample
+        for sample in bundle.result.samples
+        if sample.native.get("kind") == "epoch_reduction"
+    ]
     assert {sample.native["reducer"] for sample in reductions} == {"mean", "mode"}
 
 
@@ -171,7 +228,11 @@ def test_sample_error_is_partial(tmp_path: Path) -> None:
     req = EvaluationRequest(
         engine="inspect_ai",
         task="python:tests.native.inspect_failure_fixture:partial_task",
-        models=(ModelBinding(role="primary", model="local", provider="fixture", revision="local-v1"),),
+        models=(
+            ModelBinding(
+                role="primary", model="local", provider="fixture", revision="local-v1"
+            ),
+        ),
         engine_options={"registration_modules": ["tests.native.inspect_fixture"]},
     )
     bundle = run_evaluation(
@@ -187,7 +248,11 @@ def test_run_level_error_is_failed_with_partial_coverage(tmp_path: Path) -> None
     req = EvaluationRequest(
         engine="inspect_ai",
         task="python:tests.native.inspect_failure_fixture:run_error_task",
-        models=(ModelBinding(role="primary", model="local", provider="fixture", revision="local-v1"),),
+        models=(
+            ModelBinding(
+                role="primary", model="local", provider="fixture", revision="local-v1"
+            ),
+        ),
         engine_options={
             "registration_modules": ["tests.native.inspect_fixture"],
             # Serial samples make the pre-error completed sample deterministic.
@@ -206,10 +271,16 @@ def test_run_level_error_is_failed_with_partial_coverage(tmp_path: Path) -> None
     assert "intentional sample failure" in (record.error or "")
     assert record.metrics == ()
     assert record.coverage.status == "partial"
-    assert (record.coverage.expected, record.coverage.processed, record.coverage.failed) == (3, 3, 2)
+    assert (
+        record.coverage.expected,
+        record.coverage.processed,
+        record.coverage.failed,
+    ) == (3, 3, 2)
 
     log = next((tmp_path / "error" / "native" / "inspect_ai" / "logs").glob("*.eval"))
-    imported = import_evaluation(req, log, ExecutionContext(output_dir=tmp_path / "error-import"))
+    imported = import_evaluation(
+        req, log, ExecutionContext(output_dir=tmp_path / "error-import")
+    )
     assert imported.result.status == "failed"
     assert imported.result.records[0].coverage == record.coverage
     assert not (tmp_path / "error-import" / "RUN_COMPLETE").exists()
@@ -225,7 +296,12 @@ def test_run_level_error_is_failed_with_partial_coverage(tmp_path: Path) -> None
     ],
 )
 def test_native_signal_log_imports_without_success(
-    tmp_path: Path, sig: signal.Signals, native_status: str, status: str, processed: int, failed: int
+    tmp_path: Path,
+    sig: signal.Signals,
+    native_status: str,
+    status: str,
+    processed: int,
+    failed: int,
 ) -> None:
     log_dir = tmp_path / "logs"
     pid_file = tmp_path / "child.pid"
@@ -235,7 +311,9 @@ def test_native_signal_log_imports_without_success(
         "from tests.native.inspect_failure_fixture import slow_task\n"
         f"eval(slow_task(), model='fixture/slow', log_dir={str(log_dir)!r}, display='none')\n"
     )
-    env = dict(os.environ, AIQ_P1_CHILD_PID_FILE=str(pid_file), PYTHONPATH=str(Path.cwd()))
+    env = dict(
+        os.environ, AIQ_P1_CHILD_PID_FILE=str(pid_file), PYTHONPATH=str(Path.cwd())
+    )
     proc = subprocess.Popen([sys.executable, "-c", driver], env=env)
     try:
         for _ in range(100):
@@ -257,9 +335,15 @@ def test_native_signal_log_imports_without_success(
     req = EvaluationRequest(
         engine="inspect_ai",
         task="python:tests.native.inspect_failure_fixture:slow_task",
-        models=(ModelBinding(role="primary", model="slow", provider="fixture", revision="local-v1"),),
+        models=(
+            ModelBinding(
+                role="primary", model="slow", provider="fixture", revision="local-v1"
+            ),
+        ),
     )
-    imported = import_evaluation(req, log_dir, ExecutionContext(output_dir=tmp_path / "import"))
+    imported = import_evaluation(
+        req, log_dir, ExecutionContext(output_dir=tmp_path / "import")
+    )
     assert imported.result.status == status
     assert (tmp_path / "import" / "ATTEMPT_TERMINAL").read_text().strip() == status
     assert not (tmp_path / "import" / "RUN_COMPLETE").exists()
@@ -267,7 +351,11 @@ def test_native_signal_log_imports_without_success(
     assert record.native_status == native_status
     assert record.metrics == ()
     assert record.coverage.status == "partial"
-    assert (record.coverage.expected, record.coverage.processed, record.coverage.failed) == (1, processed, failed)
+    assert (
+        record.coverage.expected,
+        record.coverage.processed,
+        record.coverage.failed,
+    ) == (1, processed, failed)
 
 
 def test_active_event_loop_boundary(tmp_path: Path) -> None:
@@ -285,14 +373,24 @@ def test_active_event_loop_boundary(tmp_path: Path) -> None:
     async def exercise() -> None:
         assert inspect.iscoroutinefunction(inspect_ai.eval_async)
         with pytest.raises(RuntimeError, match="Already running asyncio"):
-            inspect_ai.eval(generation(), model="fixture/local", log_dir=str(tmp_path / "raw"), display="none")
+            inspect_ai.eval(
+                generation(),
+                model="fixture/local",
+                log_dir=str(tmp_path / "raw"),
+                display="none",
+            )
         with pytest.raises(ActiveEventLoopError):
             run_evaluation(req, ExecutionContext(output_dir=tmp_path / "facade"))
         backend = InspectAIBackend()
-        direct = await backend.execute(backend.resolve(req), ExecutionContext(output_dir=tmp_path / "direct"))
+        direct = await backend.execute(
+            backend.resolve(req), ExecutionContext(output_dir=tmp_path / "direct")
+        )
         assert direct.status == "succeeded", direct.diagnostics
         bundle = await run_evaluation_async(
-            req, ExecutionContext(output_dir=tmp_path / "worker", worker_python=sys.executable)
+            req,
+            ExecutionContext(
+                output_dir=tmp_path / "worker", worker_python=sys.executable
+            ),
         )
         assert bundle.result.status == "succeeded"
 
@@ -303,7 +401,11 @@ def sandbox_request() -> EvaluationRequest:
     return EvaluationRequest(
         engine="inspect_ai",
         task="python:tests.native.inspect_sandbox_fixture:sandbox_task",
-        models=(ModelBinding(role="primary", model="local", provider="fixture", revision="local-v1"),),
+        models=(
+            ModelBinding(
+                role="primary", model="local", provider="fixture", revision="local-v1"
+            ),
+        ),
         engine_options={"registration_modules": ["tests.native.inspect_fixture"]},
     )
 
@@ -342,14 +444,19 @@ def test_cancellation_lets_inspect_clean_up_its_sandbox(tmp_path: Path) -> None:
                 ExecutionContext(
                     output_dir=tmp_path / "cancelled",
                     worker_python=sys.executable,
-                    env={"AIQ_P1_SANDBOX_RECORD": str(record), "AIQ_P1_SANDBOX_SLOW": "1"},
+                    env={
+                        "AIQ_P1_SANDBOX_RECORD": str(record),
+                        "AIQ_P1_SANDBOX_SLOW": "1",
+                    },
                 ),
             )
         )
         for _ in range(150):
             if record.exists() and record.read_text().strip():
                 sandbox_dir = Path(record.read_text().split()[0])
-                if (sandbox_dir / "child.pid").exists() and (sandbox_dir / "child.pid").read_text():
+                if (sandbox_dir / "child.pid").exists() and (
+                    sandbox_dir / "child.pid"
+                ).read_text():
                     break
             await asyncio.sleep(0.1)
         else:
@@ -373,10 +480,20 @@ def test_cancellation_lets_inspect_clean_up_its_sandbox(tmp_path: Path) -> None:
     assert list((root / "native" / "inspect_ai" / "logs").glob("*.eval"))
 
 
-def _agentic(task: str, *, primary: str = "local", grader: str | None = None) -> EvaluationRequest:
-    models = [ModelBinding(role="primary", model=primary, provider="fixture", revision="local-v1")]
+def _agentic(
+    task: str, *, primary: str = "local", grader: str | None = None
+) -> EvaluationRequest:
+    models = [
+        ModelBinding(
+            role="primary", model=primary, provider="fixture", revision="local-v1"
+        )
+    ]
     if grader:
-        models.append(ModelBinding(role="grader", model=grader, provider="fixture", revision="local-v1"))
+        models.append(
+            ModelBinding(
+                role="grader", model=grader, provider="fixture", revision="local-v1"
+            )
+        )
     return EvaluationRequest(
         engine="inspect_ai",
         task=f"python:tests.native.inspect_agentic_fixture:{task}",
@@ -406,7 +523,8 @@ def test_native_message_and_time_limits_are_not_errors(tmp_path: Path) -> None:
         timed = run_evaluation(
             _agentic("time_limit_task", primary="slow"),
             ExecutionContext(
-                output_dir=tmp_path / "time", worker_python=sys.executable,
+                output_dir=tmp_path / "time",
+                worker_python=sys.executable,
                 env={"AIQ_P1_CHILD_PID_FILE": str(pid_file)},
             ),
         )
@@ -421,11 +539,16 @@ def test_native_message_and_time_limits_are_not_errors(tmp_path: Path) -> None:
 def test_tool_and_judge_error_mapping(tmp_path: Path) -> None:
     # A ToolError is returned to the model: part of the trajectory, not a failure.
     soft = run_evaluation(
-        _agentic("tool_error_task"), ExecutionContext(output_dir=tmp_path / "soft", worker_python=sys.executable)
+        _agentic("tool_error_task"),
+        ExecutionContext(output_dir=tmp_path / "soft", worker_python=sys.executable),
     )
     assert soft.result.records[0].coverage.status == "complete"
-    tool_messages = [m for m in _only_sample(soft).trajectory["messages"] if m["role"] == "tool"]
-    assert tool_messages and tool_messages[0]["error"]["message"] == "tool refused input"
+    tool_messages = [
+        m for m in _only_sample(soft).trajectory["messages"] if m["role"] == "tool"
+    ]
+    assert (
+        tool_messages and tool_messages[0]["error"]["message"] == "tool refused input"
+    )
 
     # An uncaught tool exception or a failing judge model is a sample failure:
     # the native log may still say success, but coverage is partial.
@@ -454,22 +577,36 @@ def test_openai_compatible_external_endpoint(tmp_path: Path) -> None:
         request = EvaluationRequest(
             engine="inspect_ai",
             task="python:tests.native.inspect_fixture:tool_task",
-            models=(ModelBinding(
-                role="primary", model="gpt-4o-mini", provider="openai", revision="local-script-v1",
-                provider_options={"base_url": f"http://127.0.0.1:{port}/v1", "responses_api": False},
-            ),),
+            models=(
+                ModelBinding(
+                    role="primary",
+                    model="gpt-4o-mini",
+                    provider="openai",
+                    revision="local-script-v1",
+                    provider_options={
+                        "base_url": f"http://127.0.0.1:{port}/v1",
+                        "responses_api": False,
+                    },
+                ),
+            ),
         )
         bundle = run_evaluation(
             request,
-            ExecutionContext(output_dir=tmp_path / "run", worker_python=sys.executable,
-                             env={"OPENAI_API_KEY": "local-fixture-key"}),
+            ExecutionContext(
+                output_dir=tmp_path / "run",
+                worker_python=sys.executable,
+                env={"OPENAI_API_KEY": "local-fixture-key"},
+            ),
         )
         calls = DeterministicChatHandler.calls
     assert bundle.result.status == "succeeded", bundle.result.diagnostics
     assert calls == 2
     roles = [m["role"] for m in _only_sample(bundle).trajectory["messages"]]
     assert roles == ["user", "assistant", "tool", "assistant"]
-    assert not any("local-fixture-key" in p.read_text(errors="ignore") for p in (tmp_path / "run").rglob("*.json"))
+    assert not any(
+        "local-fixture-key" in p.read_text(errors="ignore")
+        for p in (tmp_path / "run").rglob("*.json")
+    )
 
 
 def test_leased_endpoint_override_reaches_the_provider(tmp_path: Path) -> None:
@@ -482,15 +619,24 @@ def test_leased_endpoint_override_reaches_the_provider(tmp_path: Path) -> None:
         request = EvaluationRequest(
             engine="inspect_ai",
             task="python:tests.native.inspect_fixture:tool_task",
-            models=(ModelBinding(
-                role="primary", model="gpt-4o-mini", provider="openai", revision="local-script-v1",
-                provider_options={"base_url": "http://127.0.0.1:9/v1", "responses_api": False},
-            ),),
+            models=(
+                ModelBinding(
+                    role="primary",
+                    model="gpt-4o-mini",
+                    provider="openai",
+                    revision="local-script-v1",
+                    provider_options={
+                        "base_url": "http://127.0.0.1:9/v1",
+                        "responses_api": False,
+                    },
+                ),
+            ),
         )
         bundle = run_evaluation(
             request,
             ExecutionContext(
-                output_dir=tmp_path / "run", worker_python=sys.executable,
+                output_dir=tmp_path / "run",
+                worker_python=sys.executable,
                 env={"OPENAI_API_KEY": "local-fixture-key"},
                 model_endpoints={"primary": f"http://127.0.0.1:{port}/v1"},
             ),
@@ -514,15 +660,26 @@ def test_leased_endpoint_override_for_an_auxiliary_role(tmp_path: Path) -> None:
             task="python:tests.native.inspect_fixture:role_task",
             data_revision="fixture-v1",
             models=(
-                ModelBinding(role="primary", model="local", provider="fixture", revision="local-v1"),
-                ModelBinding(role="grader", model="gpt-4o-mini", provider="openai", revision="local-script-v1"),
+                ModelBinding(
+                    role="primary",
+                    model="local",
+                    provider="fixture",
+                    revision="local-v1",
+                ),
+                ModelBinding(
+                    role="grader",
+                    model="gpt-4o-mini",
+                    provider="openai",
+                    revision="local-script-v1",
+                ),
             ),
             engine_options={"registration_modules": ["tests.native.inspect_fixture"]},
         )
         bundle = run_evaluation(
             request,
             ExecutionContext(
-                output_dir=tmp_path / "run", worker_python=sys.executable,
+                output_dir=tmp_path / "run",
+                worker_python=sys.executable,
                 env={"OPENAI_API_KEY": "local-fixture-key"},
                 model_endpoints={"grader": f"http://127.0.0.1:{port}/v1"},
             ),
@@ -531,5 +688,7 @@ def test_leased_endpoint_override_for_an_auxiliary_role(tmp_path: Path) -> None:
     assert bundle.result.status == "succeeded", bundle.result.diagnostics
     assert calls >= 1  # the grader's requests reached the overridden endpoint
     assert bundle.attempt["execution_context"]["model_endpoint_roles"] == ["grader"]
-    assert not any("local-fixture-key" in p.read_text(errors="ignore") for p in (tmp_path / "run").rglob("*.json"))
-
+    assert not any(
+        "local-fixture-key" in p.read_text(errors="ignore")
+        for p in (tmp_path / "run").rglob("*.json")
+    )

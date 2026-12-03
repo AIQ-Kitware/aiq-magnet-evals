@@ -28,11 +28,21 @@ def probe():
             value: Integer to double.
         """
         marker = os.environ.get("AIQ_DOCKER_HOST_MARKER", "/nonexistent")
-        seen = await sandbox().exec(["sh", "-c", (
-            f"cat /etc/hostname; test -e {marker} && echo present || echo absent; ls /sys/class/net"
-        )])
+        seen = await sandbox().exec(
+            [
+                "sh",
+                "-c",
+                (
+                    f"cat /etc/hostname; test -e {marker} && echo present || echo absent; ls /sys/class/net"
+                ),
+            ]
+        )
         lines = seen.stdout.split()
-        record = {"hostname": lines[0], "host_marker": lines[1], "interfaces": lines[2:]}
+        record = {
+            "hostname": lines[0],
+            "host_marker": lines[1],
+            "interfaces": lines[2:],
+        }
         with open(os.environ["AIQ_DOCKER_RECORD"], "w") as file:
             json.dump(record, file)
         if os.environ.get("AIQ_DOCKER_SLOW"):
@@ -45,10 +55,17 @@ def probe():
 
 @task
 def probe_task():
-    compose = ComposeConfig(services={"default": ComposeService(
-        image=DOCKER_SANDBOX_IMAGE, command="tail -f /dev/null", init=True,
-        network_mode="none", stop_grace_period="1s",
-    )})
+    compose = ComposeConfig(
+        services={
+            "default": ComposeService(
+                image=DOCKER_SANDBOX_IMAGE,
+                command="tail -f /dev/null",
+                init=True,
+                network_mode="none",
+                stop_grace_period="1s",
+            )
+        }
+    )
     return Task(
         dataset=[Sample(input="Use probe on two.", target="4")],
         solver=[use_tools(probe()), generate()],

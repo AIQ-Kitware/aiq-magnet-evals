@@ -1,4 +1,5 @@
 """Backend protocol implemented by native evaluation adapters."""
+
 from __future__ import annotations
 
 from typing import Any, Mapping, Protocol, runtime_checkable

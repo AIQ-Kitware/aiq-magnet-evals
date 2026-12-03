@@ -21,6 +21,7 @@ never retries: campaign scheduling and retry policy belong to the caller
 (kwdagger/MAGNET, ADR-0006). A caller that waited for a failed acquisition
 performs its own attempt, exactly as if it had arrived afterwards.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -44,7 +45,7 @@ from magnet_evals.runner import (
 )
 from magnet_evals.store import ResultStore
 
-EnsureAction = Literal['reused', 'executed', 'imported']
+EnsureAction = Literal["reused", "executed", "imported"]
 
 
 class _EnsureOptions(TypedDict, total=False):
@@ -81,7 +82,7 @@ class EnsureOutcome:
 
     @property
     def reused(self) -> bool:
-        return self.action == 'reused'
+        return self.action == "reused"
 
 
 async def ensure_evaluation_async(
@@ -131,30 +132,50 @@ async def ensure_evaluation_async(
 
     if import_source is not None:
         if lock_held:
-            raise ValueError('lock_held applies to execution; imports acquire their own content lock')
+            raise ValueError(
+                "lock_held applies to execution; imports acquire their own content lock"
+            )
         return await _ensure_import(
-            resolved, store, base, import_source, allow_external_symlinks, verify_checksums,
+            resolved,
+            store,
+            base,
+            import_source,
+            allow_external_symlinks,
+            verify_checksums,
             expected_import_identity,
         )
 
     decision = store.check_reuse(resolved, verify_checksums=verify_checksums)
     if decision.bundle is not None:
-        return EnsureOutcome('reused', decision.bundle, resolved, None, decision.reason)
+        return EnsureOutcome("reused", decision.bundle, resolved, None, decision.reason)
     if not resolved.identity.reusable:
-        attempt = await run_evaluation_async(resolved, _attempt_context(base, store, resolved))
-        return EnsureOutcome('executed', attempt, resolved, attempt, decision.reason)
+        attempt = await run_evaluation_async(
+            resolved, _attempt_context(base, store, resolved)
+        )
+        return EnsureOutcome("executed", attempt, resolved, attempt, decision.reason)
 
     async with _held_or_acquire(store, lock_held, resolved.identity.digest) as waited:
         # Another caller may have published between the check and the lock.
         decision = store.check_reuse(resolved, verify_checksums=verify_checksums)
         if decision.bundle is not None:
-            return EnsureOutcome('reused', decision.bundle, resolved, None, decision.reason, waited=waited)
-        attempt = await run_evaluation_async(resolved, _attempt_context(base, store, resolved))
+            return EnsureOutcome(
+                "reused",
+                decision.bundle,
+                resolved,
+                None,
+                decision.reason,
+                waited=waited,
+            )
+        attempt = await run_evaluation_async(
+            resolved, _attempt_context(base, store, resolved)
+        )
         run = attempt
-        if attempt.result.status == 'succeeded':
+        if attempt.result.status == "succeeded":
             # Keep the lock until publication finishes, including on cancellation.
             run = await finish_in_thread(store.promote, attempt)
-    return EnsureOutcome('executed', run, resolved, attempt, decision.reason, waited=waited)
+    return EnsureOutcome(
+        "executed", run, resolved, attempt, decision.reason, waited=waited
+    )
 
 
 async def _ensure_import(
@@ -170,41 +191,70 @@ async def _ensure_import(
     # source's current content. The import itself snapshots the source once
     # and refuses to publish anything else (ImportIdentityMismatch).
     source_identity = expected_import_identity or await asyncio.to_thread(
-        native_source_identity, import_source, allow_external_symlinks=allow_external_symlinks,
+        native_source_identity,
+        import_source,
+        allow_external_symlinks=allow_external_symlinks,
     )
 
     async def import_attempt() -> RunBundle:
         return await import_evaluation_async(
-            resolved, import_source, _attempt_context(base, store, resolved),
-            allow_external_symlinks=allow_external_symlinks, expected_native_identity=source_identity,
+            resolved,
+            import_source,
+            _attempt_context(base, store, resolved),
+            allow_external_symlinks=allow_external_symlinks,
+            expected_native_identity=source_identity,
         )
 
     if not resolved.identity.reusable:
         attempt = await import_attempt()
-        reason = f'identity not reusable: {list(resolved.identity.unknown_reasons)}'
-        return EnsureOutcome('imported', attempt, resolved, attempt, reason, source_identity)
+        reason = f"identity not reusable: {list(resolved.identity.unknown_reasons)}"
+        return EnsureOutcome(
+            "imported", attempt, resolved, attempt, reason, source_identity
+        )
     digest = resolved.identity.digest
-    decision = store.check_import_reuse(resolved, source_identity, verify_checksums=verify_checksums)
+    decision = store.check_import_reuse(
+        resolved, source_identity, verify_checksums=verify_checksums
+    )
     if decision.bundle is not None:
-        return EnsureOutcome('reused', decision.bundle, resolved, None, decision.reason, source_identity)
+        return EnsureOutcome(
+            "reused", decision.bundle, resolved, None, decision.reason, source_identity
+        )
     async with store.acquisition_lock(digest, source_identity) as lock:
-        decision = store.check_import_reuse(resolved, source_identity, verify_checksums=verify_checksums)
+        decision = store.check_import_reuse(
+            resolved, source_identity, verify_checksums=verify_checksums
+        )
         if decision.bundle is not None:
             return EnsureOutcome(
-                'reused', decision.bundle, resolved, None, decision.reason, source_identity, lock.waited,
+                "reused",
+                decision.bundle,
+                resolved,
+                None,
+                decision.reason,
+                source_identity,
+                lock.waited,
             )
         attempt = await import_attempt()
         run = attempt
-        if attempt.result.status == 'succeeded':
+        if attempt.result.status == "succeeded":
             # Only the import slot: an import never becomes the canonical
             # (executed) result of the measurement, because native artifacts
             # cannot prove the request's task/data/model revisions (ADR-0012).
             run = await finish_in_thread(store.promote_import, attempt)
-    return EnsureOutcome('imported', run, resolved, attempt, decision.reason, source_identity, lock.waited)
+    return EnsureOutcome(
+        "imported",
+        run,
+        resolved,
+        attempt,
+        decision.reason,
+        source_identity,
+        lock.waited,
+    )
 
 
 @contextlib.asynccontextmanager
-async def _held_or_acquire(store: ResultStore, lock_held: bool, digest: str) -> AsyncGenerator[bool, None]:
+async def _held_or_acquire(
+    store: ResultStore, lock_held: bool, digest: str
+) -> AsyncGenerator[bool, None]:
     """Yield whether we waited; take the acquisition lock unless the caller holds it."""
     if lock_held:
         yield False
@@ -213,7 +263,9 @@ async def _held_or_acquire(store: ResultStore, lock_held: bool, digest: str) -> 
         yield lock.waited
 
 
-def _attempt_context(base: ExecutionContext, store: ResultStore, resolved: ResolvedEvaluation) -> ExecutionContext:
+def _attempt_context(
+    base: ExecutionContext, store: ResultStore, resolved: ResolvedEvaluation
+) -> ExecutionContext:
     return ExecutionContext(
         output_dir=store.new_attempt_path(resolved),
         env=base.env,
@@ -234,6 +286,6 @@ def ensure_evaluation(
     except RuntimeError:
         return asyncio.run(ensure_evaluation_async(request, store, **kwargs))
     raise ActiveEventLoopError(
-        'ensure_evaluation() cannot be called from an active event loop; '
-        'await ensure_evaluation_async() instead'
+        "ensure_evaluation() cannot be called from an active event loop; "
+        "await ensure_evaluation_async() instead"
     )

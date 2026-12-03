@@ -4,6 +4,7 @@ No arbitrary URL forwarding, published container ports, or host networking.
 The host hop binds to the Docker bridge gateway and forwards to loopback;
 the task can only allowlist the separate container relay's address.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -15,7 +16,9 @@ from typing import Generator, Sequence
 
 
 @contextlib.contextmanager
-def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600) -> Generator[int, None, None]:
+def relay(
+    upstream: str, bind: str, port: int = 0, *, timeout: int = 600
+) -> Generator[int, None, None]:
     upstream = upstream.rstrip("/")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -29,11 +32,17 @@ def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600) -> Gen
             except ValueError:
                 self.send_error(400, "invalid content length")
                 return
-            if size < 0 or size > 32 * 1024 * 1024 or self.headers.get("Transfer-Encoding"):
+            if (
+                size < 0
+                or size > 32 * 1024 * 1024
+                or self.headers.get("Transfer-Encoding")
+            ):
                 self.send_error(400, "unsupported request framing or size")
                 return
             body = self.rfile.read(size) if size else None
-            request = urllib.request.Request(upstream + self.path, data=body, method=self.command)
+            request = urllib.request.Request(
+                upstream + self.path, data=body, method=self.command
+            )
             for key in ("Content-Type", "Authorization"):
                 if key in self.headers:
                     request.add_header(key, self.headers[key])
@@ -50,7 +59,10 @@ def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600) -> Gen
                     self.send_error(502, "invalid upstream status")
                     return
                 self.send_response(status)
-                self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                self.send_header(
+                    "Content-Type",
+                    response.headers.get("Content-Type", "application/json"),
+                )
                 for key in ("Content-Length", "Content-Encoding"):
                     if key in response.headers:
                         self.send_header(key, response.headers[key])

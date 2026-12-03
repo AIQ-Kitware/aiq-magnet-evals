@@ -6,4 +6,4 @@ runtime compatibility promise and does not mark release gates green by itself.
 
 from magnet_evals.probes.model import ProbeRecord, ProbeStatus
 
-__all__ = ['ProbeRecord', 'ProbeStatus']
+__all__ = ["ProbeRecord", "ProbeStatus"]

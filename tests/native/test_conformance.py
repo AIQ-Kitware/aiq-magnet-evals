@@ -8,6 +8,7 @@ whose engine is not importable are skipped:
     PYTHONPATH=$PWD /tmp/olmo-eval-p1/.venv/bin/python -m pytest -q tests/native/test_conformance.py
     /tmp/aiq-helm-p1/bin/python -m pytest -q tests/native/test_conformance.py
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -62,8 +63,15 @@ def _inspect_profile() -> Profile:
             engine="inspect_ai",
             task=f"python:tests.native.{task}",
             data_revision="fixture-v1",
-            models=(ModelBinding(role="primary", model=model, provider="fixture", revision="local-v1"),),
-            engine_options={"registration_modules": ["tests.native.inspect_fixture"], **kwargs},
+            models=(
+                ModelBinding(
+                    role="primary", model=model, provider="fixture", revision="local-v1"
+                ),
+            ),
+            engine_options={
+                "registration_modules": ["tests.native.inspect_fixture"],
+                **kwargs,
+            },
         )
 
     success = req("inspect_fixture:generation")
@@ -72,7 +80,12 @@ def _inspect_profile() -> Profile:
         module="inspect_ai",
         success=success,
         changed=replace(success, generation={"temperature": 0.5}),
-        failing=_fixed(req("inspect_failure_fixture:run_error_task", eval_options={"max_samples": 1})),
+        failing=_fixed(
+            req(
+                "inspect_failure_fixture:run_error_task",
+                eval_options={"max_samples": 1},
+            )
+        ),
         slow=req("inspect_fixture:generation", model="slow"),
         slow_pid_env="AIQ_P1_CHILD_PID_FILE",
         native_subdir="native/inspect_ai/logs",
@@ -86,8 +99,15 @@ def _olmo_profile() -> Profile:
             task=task,
             task_revision="fixture-v1",
             data_revision="fixture-v1",
-            models=(ModelBinding(role="primary", model="mock", provider="mock", revision="local-v1"),),
-            engine_options={"upstream_revision": OLMO_REVISION, "task_modules": ["tests.native.olmo_fixture"]},
+            models=(
+                ModelBinding(
+                    role="primary", model="mock", provider="mock", revision="local-v1"
+                ),
+            ),
+            engine_options={
+                "upstream_revision": OLMO_REVISION,
+                "task_modules": ["tests.native.olmo_fixture"],
+            },
             **kwargs,
         )
 
@@ -102,9 +122,12 @@ def _olmo_profile() -> Profile:
         thread.start()
         try:
             request = olmo._tool_request(server.server_port, failure_gate=True)
-            yield replace(request, task_revision="fixture-v1", data_revision="fixture-v1"), {
-                "OPENAI_API_KEY": "local-fixture"
-            }
+            yield (
+                replace(
+                    request, task_revision="fixture-v1", data_revision="fixture-v1"
+                ),
+                {"OPENAI_API_KEY": "local-fixture"},
+            )
         finally:
             server.shutdown()
             server.server_close()
@@ -131,9 +154,15 @@ def _helm_profile() -> Profile:
             task=task,
             task_revision="helm-builtin",
             data_revision="helm-builtin",
-            models=(ModelBinding(role="primary", model="simple/model1", revision="local-v1"),),
+            models=(
+                ModelBinding(
+                    role="primary", model="simple/model1", revision="local-v1"
+                ),
+            ),
             task_options={"max_eval_instances": max_eval},
-            engine_options={"plugins": ["tests.native.helm_plugin_fixture"]} if plugins else {},
+            engine_options={"plugins": ["tests.native.helm_plugin_fixture"]}
+            if plugins
+            else {},
         )
 
     return Profile(
@@ -157,42 +186,84 @@ def _harbor_profile(tmp_path: Path) -> Profile:
     from tests.native.harbor_fixture import TASKS
 
     async def build():
-        source = TASKS / 'division/environment'
-        return await ensure_docker_image_built(docker_name='division',
-            docker_build_context=source, dockerfile_path=source / 'Dockerfile',
-            build_args={}, platform=await default_docker_platform())
+        source = TASKS / "division/environment"
+        return await ensure_docker_image_built(
+            docker_name="division",
+            docker_build_context=source,
+            dockerfile_path=source / "Dockerfile",
+            build_args={},
+            platform=await default_docker_platform(),
+        )
 
     image = asyncio.run(build())
-    image_id = subprocess.check_output(['docker', 'image', 'inspect', image, '--format', '{{.Id}}'], text=True).strip()
-    task = tmp_path / 'pinned-tasks/division'
-    shutil.copytree(TASKS / 'division', task)
-    config = task / 'task.toml'
-    config.write_text(config.read_text().replace('[environment]\n',
-        '[environment]\ndocker_image = ' + json.dumps(image_id) + '\n'))
+    image_id = subprocess.check_output(
+        ["docker", "image", "inspect", image, "--format", "{{.Id}}"], text=True
+    ).strip()
+    task = tmp_path / "pinned-tasks/division"
+    shutil.copytree(TASKS / "division", task)
+    config = task / "task.toml"
+    config.write_text(
+        config.read_text().replace(
+            "[environment]\n",
+            "[environment]\ndocker_image = " + json.dumps(image_id) + "\n",
+        )
+    )
 
     success = EvaluationRequest(
-        engine='harbor', task='path:' + str(task.parent), data_revision='synthetic-v1',
-        models=(ModelBinding(role='primary', model='fixture', revision='synthetic-v1'),),
-        task_options={'agent': 'oracle'},
+        engine="harbor",
+        task="path:" + str(task.parent),
+        data_revision="synthetic-v1",
+        models=(
+            ModelBinding(role="primary", model="fixture", revision="synthetic-v1"),
+        ),
+        task_options={"agent": "oracle"},
     )
     return Profile(
-        engine='harbor', module='harbor', success=success,
-        changed=replace(success, task_options={'agent': 'oracle', 'n_attempts': 2}),
-        failing=_fixed(replace(success, task_options={
-            'agent': 'python:tests.native.harbor_failure_agent:FailureAgent'})),
-        slow=replace(success, task_options={'agent': 'python:tests.native.harbor_sleep_agent:SleepAgent'}),
-        slow_pid_env='AIQ_HARBOR_CHILD_PID_FILE', native_subdir='native/harbor/evaluation',
+        engine="harbor",
+        module="harbor",
+        success=success,
+        changed=replace(success, task_options={"agent": "oracle", "n_attempts": 2}),
+        failing=_fixed(
+            replace(
+                success,
+                task_options={
+                    "agent": "python:tests.native.harbor_failure_agent:FailureAgent"
+                },
+            )
+        ),
+        slow=replace(
+            success,
+            task_options={"agent": "python:tests.native.harbor_sleep_agent:SleepAgent"},
+        ),
+        slow_pid_env="AIQ_HARBOR_CHILD_PID_FILE",
+        native_subdir="native/harbor/evaluation",
     )
 
 
-PROFILES = {'harbor': _harbor_profile, "inspect_ai": _inspect_profile, "olmo_eval": _olmo_profile, "helm": _helm_profile}
+PROFILES = {
+    "harbor": _harbor_profile,
+    "inspect_ai": _inspect_profile,
+    "olmo_eval": _olmo_profile,
+    "helm": _helm_profile,
+}
 
 
-@pytest.fixture(params=[pytest.param(name, marks=pytest.mark.docker_sandbox) if name == 'harbor' else name for name in sorted(PROFILES)])
+@pytest.fixture(
+    params=[
+        pytest.param(name, marks=pytest.mark.docker_sandbox)
+        if name == "harbor"
+        else name
+        for name in sorted(PROFILES)
+    ]
+)
 def profile(request, tmp_path) -> Profile:
     if importlib.util.find_spec(request.param) is None:
         pytest.skip(f"{request.param} is not installed in this interpreter")
-    return _harbor_profile(tmp_path) if request.param == 'harbor' else PROFILES[request.param]()
+    return (
+        _harbor_profile(tmp_path)
+        if request.param == "harbor"
+        else PROFILES[request.param]()
+    )
 
 
 def _ensure(req: EvaluationRequest, store: ResultStore, **kwargs):
@@ -215,7 +286,8 @@ def test_resolution_is_deterministic_and_worker_consistent(profile: Profile) -> 
     two = resolve_evaluation(EvaluationRequest.from_dict(profile.success.to_dict()))
     worker = asyncio.run(
         resolve_evaluation_async(
-            profile.success, ExecutionContext(output_dir=Path.cwd(), worker_python=sys.executable)
+            profile.success,
+            ExecutionContext(output_dir=Path.cwd(), worker_python=sys.executable),
         )
     )
     assert one.identity == two.identity == worker.identity
@@ -223,13 +295,19 @@ def test_resolution_is_deterministic_and_worker_consistent(profile: Profile) -> 
     assert resolve_evaluation(profile.changed).identity.digest != one.identity.digest
 
 
-def test_ensure_executes_reuses_imports_and_reads_engine_free(profile: Profile, tmp_path: Path) -> None:
+def test_ensure_executes_reuses_imports_and_reads_engine_free(
+    profile: Profile, tmp_path: Path
+) -> None:
     store = ResultStore(tmp_path / "store")
     first = _ensure(profile.success, store)
     assert first.action == "executed"
     assert first.run.result.status == "succeeded", first.run.result.diagnostics
-    assert first.run.complete and first.run.path == store.run_path(first.resolved.identity.digest)
-    assert first.run.result.records and all(r.coverage.status == "complete" for r in first.run.result.records)
+    assert first.run.complete and first.run.path == store.run_path(
+        first.resolved.identity.digest
+    )
+    assert first.run.result.records and all(
+        r.coverage.status == "complete" for r in first.run.result.records
+    )
     assert _metrics(first.run)
 
     again = _ensure(profile.success, store)
@@ -239,7 +317,8 @@ def test_ensure_executes_reuses_imports_and_reads_engine_free(profile: Profile, 
     assert changed.action == "executed" and changed.run.path != first.run.path
 
     imported = ensure_evaluation(
-        first.resolved, ResultStore(tmp_path / "import-store"),
+        first.resolved,
+        ResultStore(tmp_path / "import-store"),
         import_source=first.run.path / profile.native_subdir,
     )
     assert imported.action == "imported" and imported.run.result.status == "succeeded"
@@ -261,12 +340,17 @@ def test_ensure_executes_reuses_imports_and_reads_engine_free(profile: Profile, 
     )
     out = subprocess.run(
         [sys.executable, "-c", script, str(first.run.path)],
-        capture_output=True, text=True, check=True, cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=Path(__file__).resolve().parents[2],
     )
     assert out.stdout.split()[0] == "succeeded"
 
 
-def test_failure_is_inspectable_and_never_canonical(profile: Profile, tmp_path: Path) -> None:
+def test_failure_is_inspectable_and_never_canonical(
+    profile: Profile, tmp_path: Path
+) -> None:
     store = ResultStore(tmp_path / "store")
     with profile.failing() as (req, env):
         outcome = _ensure(req, store, env=env)
@@ -275,17 +359,23 @@ def test_failure_is_inspectable_and_never_canonical(profile: Profile, tmp_path: 
     assert not outcome.run.complete
     assert store.lookup(outcome.resolved) is None
     assert not store.run_path(outcome.resolved.identity.digest).exists()
-    assert [b.result.status for b in store.attempts(outcome.resolved.identity.digest)] == ["failed"]
+    assert [
+        b.result.status for b in store.attempts(outcome.resolved.identity.digest)
+    ] == ["failed"]
 
 
-def test_cancellation_leaves_cancelled_attempt_and_no_canonical(profile: Profile, tmp_path: Path) -> None:
+def test_cancellation_leaves_cancelled_attempt_and_no_canonical(
+    profile: Profile, tmp_path: Path
+) -> None:
     store = ResultStore(tmp_path / "store")
     pid_file = tmp_path / "child.pid"
 
     async def exercise():
         task = asyncio.create_task(
             ensure_evaluation_async(
-                profile.slow, store, worker_python=sys.executable,
+                profile.slow,
+                store,
+                worker_python=sys.executable,
                 env={profile.slow_pid_env: str(pid_file)},
             )
         )
@@ -306,4 +396,7 @@ def test_cancellation_leaves_cancelled_attempt_and_no_canonical(profile: Profile
     assert store.lookup(resolved) is None
     attempts = store.attempts(resolved.identity.digest)
     assert [b.result.status for b in attempts] == ["cancelled"]
-    assert json.loads((attempts[0].path / "attempt.json").read_text())["status"] == "cancelled"
+    assert (
+        json.loads((attempts[0].path / "attempt.json").read_text())["status"]
+        == "cancelled"
+    )

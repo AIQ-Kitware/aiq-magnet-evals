@@ -3,6 +3,7 @@
 Registry lookups do not import native engine packages. Adapter modules themselves
 must preserve that property until ``resolve``/``execute`` requires the engine.
 """
+
 from __future__ import annotations
 
 import importlib
@@ -23,25 +24,25 @@ class BackendRegistration:
 
 
 _BUILTINS = {
-    'harbor': BackendRegistration(
-        key='harbor',
-        module='magnet_evals.backends.harbor',
-        factory='HarborBackend',
+    "harbor": BackendRegistration(
+        key="harbor",
+        module="magnet_evals.backends.harbor",
+        factory="HarborBackend",
     ),
-    'helm': BackendRegistration(
-        key='helm',
-        module='magnet_evals.backends.helm',
-        factory='HelmBackend',
+    "helm": BackendRegistration(
+        key="helm",
+        module="magnet_evals.backends.helm",
+        factory="HelmBackend",
     ),
-    'olmo_eval': BackendRegistration(
-        key='olmo_eval',
-        module='magnet_evals.backends.olmo_eval',
-        factory='OlmoEvalBackend',
+    "olmo_eval": BackendRegistration(
+        key="olmo_eval",
+        module="magnet_evals.backends.olmo_eval",
+        factory="OlmoEvalBackend",
     ),
-    'inspect_ai': BackendRegistration(
-        key='inspect_ai',
-        module='magnet_evals.backends.inspect_ai',
-        factory='InspectAIBackend',
+    "inspect_ai": BackendRegistration(
+        key="inspect_ai",
+        module="magnet_evals.backends.inspect_ai",
+        factory="InspectAIBackend",
     ),
 }
 
@@ -53,9 +54,11 @@ def registrations() -> dict[str, BackendRegistration]:
     return dict(_REGISTRATIONS)
 
 
-def register_backend(registration: BackendRegistration, *, replace: bool = False) -> None:
+def register_backend(
+    registration: BackendRegistration, *, replace: bool = False
+) -> None:
     if registration.key in _REGISTRATIONS and not replace:
-        raise ValueError(f'backend {registration.key!r} is already registered')
+        raise ValueError(f"backend {registration.key!r} is already registered")
     _REGISTRATIONS[registration.key] = registration
     _CACHE.pop(registration.key, None)
 
@@ -66,16 +69,16 @@ def get_backend(key: str) -> EvaluationBackend:
     try:
         registration = _REGISTRATIONS[key]
     except KeyError as ex:
-        known = ', '.join(sorted(_REGISTRATIONS)) or '<none>'
+        known = ", ".join(sorted(_REGISTRATIONS)) or "<none>"
         raise UnknownEngineError(
-            f'unknown evaluation engine {key!r}; registered engines: {known}'
+            f"unknown evaluation engine {key!r}; registered engines: {known}"
         ) from ex
     module = importlib.import_module(registration.module)
     factory: Callable[[], object] = getattr(module, registration.factory)
     backend = factory()
     if not isinstance(backend, EvaluationBackend):
         raise EngineCompatibilityError(
-            f'{registration.module}:{registration.factory} does not implement EvaluationBackend'
+            f"{registration.module}:{registration.factory} does not implement EvaluationBackend"
         )
     _CACHE[key] = backend
     return backend

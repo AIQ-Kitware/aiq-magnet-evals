@@ -24,6 +24,7 @@ execution.
 across threads and processes sharing the store (ADR-0011): concurrent callers
 wait for the one that executes and then reuse its result.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -48,22 +49,26 @@ from magnet_evals.contracts import (
 )
 from magnet_evals.errors import ArtifactError, PublicationError
 
-_UNKEYED = '_unkeyed'
+_UNKEYED = "_unkeyed"
 # POSIX: cross-process flock. Elsewhere only in-process exclusion applies.
-fcntl: ModuleType | None = importlib.import_module('fcntl') if os.name == 'posix' else None
+fcntl: ModuleType | None = (
+    importlib.import_module("fcntl") if os.name == "posix" else None
+)
 _LINK_NOTE_KEYS = (
-    'excluded_external_symlinks', 'followed_external_symlinks', 'skipped_non_regular_files',
+    "excluded_external_symlinks",
+    "followed_external_symlinks",
+    "skipped_non_regular_files",
 )
 
 
 def _stamp() -> str:
     # Sortable UTC time with microseconds: attempt directories list in order.
-    return datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
 
 
 def _check_digest(digest: str) -> str:
-    if len(digest) < 8 or any(ch not in '0123456789abcdef' for ch in digest.lower()):
-        raise ValueError(f'invalid measurement digest {digest!r}')
+    if len(digest) < 8 or any(ch not in "0123456789abcdef" for ch in digest.lower()):
+        raise ValueError(f"invalid measurement digest {digest!r}")
     return digest.lower()
 
 
@@ -94,9 +99,11 @@ def _try_lock(path: Path) -> int | None:
     # Who holds it, for a human looking at a stuck acquisition. Best-effort: a
     # failed write (e.g. a full disk) must not leave the lock held forever.
     try:
-        holder = json.dumps({'pid': os.getpid(), 'host': socket.gethostname(), 'since': _stamp()})
+        holder = json.dumps(
+            {"pid": os.getpid(), "host": socket.gethostname(), "since": _stamp()}
+        )
         os.ftruncate(fd, 0)
-        os.write(fd, holder.encode() + b'\n')
+        os.write(fd, holder.encode() + b"\n")
     except OSError:
         pass
     return fd
@@ -133,24 +140,24 @@ class ResultStore:
     root: Path
 
     def __init__(self, root: str | Path) -> None:
-        object.__setattr__(self, 'root', Path(root).expanduser().resolve())
+        object.__setattr__(self, "root", Path(root).expanduser().resolve())
 
     def run_path(self, digest: str) -> Path:
         digest = _check_digest(digest)
-        return self.root / 'runs' / digest[:2] / digest
+        return self.root / "runs" / digest[:2] / digest
 
     def new_attempt_path(self, resolved: ResolvedEvaluation) -> Path:
         """A fresh, unique attempt directory (not yet created)."""
-        attempt_id = f'{_stamp()}-{secrets.token_hex(4)}'
+        attempt_id = f"{_stamp()}-{secrets.token_hex(4)}"
         if not resolved.identity.reusable:
-            return self.root / 'attempts' / _UNKEYED / attempt_id
+            return self.root / "attempts" / _UNKEYED / attempt_id
         digest = _check_digest(resolved.identity.digest)
-        return self.root / 'attempts' / digest[:2] / digest / attempt_id
+        return self.root / "attempts" / digest[:2] / digest / attempt_id
 
     def attempts(self, digest: str) -> list[RunBundle]:
         """All loadable terminal attempts for a measurement, oldest first."""
         digest = _check_digest(digest)
-        root = self.root / 'attempts' / digest[:2] / digest
+        root = self.root / "attempts" / digest[:2] / digest
         bundles = []
         for path in sorted(root.iterdir()) if root.is_dir() else []:
             try:
@@ -161,15 +168,19 @@ class ResultStore:
 
     def import_path(self, digest: str, native_identity: str) -> Path:
         digest = _check_digest(digest)
-        return self.root / 'imports' / digest[:2] / digest / _check_digest(native_identity)
+        return (
+            self.root / "imports" / digest[:2] / digest / _check_digest(native_identity)
+        )
 
     def lock_path(self, digest: str, *qualifiers: str) -> Path:
         """Lock file for a measurement digest, optionally qualified (an import's content)."""
         parts = [_check_digest(digest), *(_check_digest(q) for q in qualifiers)]
-        return self.root / 'locks' / parts[0][:2] / ('-'.join(parts) + '.lock')
+        return self.root / "locks" / parts[0][:2] / ("-".join(parts) + ".lock")
 
     @contextlib.asynccontextmanager
-    async def acquisition_lock(self, digest: str, *qualifiers: str) -> AsyncGenerator['Acquisition', None]:
+    async def acquisition_lock(
+        self, digest: str, *qualifiers: str
+    ) -> AsyncGenerator["Acquisition", None]:
         """Hold the single-flight lock for one acquisition key (ADR-0011).
 
         The key is a measurement digest, qualified by the native content
@@ -189,49 +200,80 @@ class ResultStore:
         finally:
             _unlock(path, fd)
 
-    def check_reuse(self, resolved: ResolvedEvaluation, *, verify_checksums: bool = True) -> ReuseDecision:
+    def check_reuse(
+        self, resolved: ResolvedEvaluation, *, verify_checksums: bool = True
+    ) -> ReuseDecision:
         if not resolved.identity.reusable:
-            return ReuseDecision(None, f'identity not reusable: {list(resolved.identity.unknown_reasons)}')
+            return ReuseDecision(
+                None,
+                f"identity not reusable: {list(resolved.identity.unknown_reasons)}",
+            )
         return self._check_published(
-            self.run_path(resolved.identity.digest), resolved, verify_checksums,
-            missing='no canonical run for this measurement identity', label='canonical run',
+            self.run_path(resolved.identity.digest),
+            resolved,
+            verify_checksums,
+            missing="no canonical run for this measurement identity",
+            label="canonical run",
         )
 
     def check_import_reuse(
-        self, resolved: ResolvedEvaluation, native_identity: str, *, verify_checksums: bool = True,
+        self,
+        resolved: ResolvedEvaluation,
+        native_identity: str,
+        *,
+        verify_checksums: bool = True,
     ) -> ReuseDecision:
         """Reuse only an import of exactly this native content for this measurement."""
         if not resolved.identity.reusable:
-            return ReuseDecision(None, f'identity not reusable: {list(resolved.identity.unknown_reasons)}')
+            return ReuseDecision(
+                None,
+                f"identity not reusable: {list(resolved.identity.unknown_reasons)}",
+            )
         decision = self._check_published(
-            self.import_path(resolved.identity.digest, native_identity), resolved, verify_checksums,
-            missing='these native artifacts have not been imported for this measurement',
-            label='stored import',
+            self.import_path(resolved.identity.digest, native_identity),
+            resolved,
+            verify_checksums,
+            missing="these native artifacts have not been imported for this measurement",
+            label="stored import",
         )
-        if decision.bundle is not None and decision.bundle.manifest.get('native_artifact_identity') != native_identity:
-            return ReuseDecision(None, 'stored import holds different native content')
+        if (
+            decision.bundle is not None
+            and decision.bundle.manifest.get("native_artifact_identity")
+            != native_identity
+        ):
+            return ReuseDecision(None, "stored import holds different native content")
         return decision
 
     def _check_published(
-        self, path: Path, resolved: ResolvedEvaluation, verify_checksums: bool, *, missing: str, label: str,
+        self,
+        path: Path,
+        resolved: ResolvedEvaluation,
+        verify_checksums: bool,
+        *,
+        missing: str,
+        label: str,
     ) -> ReuseDecision:
         if not path.exists():
             return ReuseDecision(None, missing)
         try:
             bundle = RunBundle.load(path, verify_checksums=verify_checksums)
         except ArtifactError as ex:
-            return ReuseDecision(None, f'{label} failed validation: {ex}')
+            return ReuseDecision(None, f"{label} failed validation: {ex}")
         if not bundle.complete:
-            return ReuseDecision(None, f'{label} lacks RUN_COMPLETE')
-        if bundle.result.status != 'succeeded':
-            return ReuseDecision(None, f'{label} status is {bundle.result.status!r}')
+            return ReuseDecision(None, f"{label} lacks RUN_COMPLETE")
+        if bundle.result.status != "succeeded":
+            return ReuseDecision(None, f"{label} status is {bundle.result.status!r}")
         if bundle.resolved.identity != resolved.identity:
-            return ReuseDecision(None, f'{label} identity differs from the resolved identity')
-        if not bundle.manifest.get('reusable'):
-            return ReuseDecision(None, f'{label} manifest is not marked reusable')
-        return ReuseDecision(bundle, f'validated {label}')
+            return ReuseDecision(
+                None, f"{label} identity differs from the resolved identity"
+            )
+        if not bundle.manifest.get("reusable"):
+            return ReuseDecision(None, f"{label} manifest is not marked reusable")
+        return ReuseDecision(bundle, f"validated {label}")
 
-    def lookup(self, resolved: ResolvedEvaluation, *, verify_checksums: bool = True) -> RunBundle | None:
+    def lookup(
+        self, resolved: ResolvedEvaluation, *, verify_checksums: bool = True
+    ) -> RunBundle | None:
         return self.check_reuse(resolved, verify_checksums=verify_checksums).bundle
 
     def publish(
@@ -251,23 +293,30 @@ class ResultStore:
         """
         if not resolved.identity.reusable:
             raise ValueError(
-                'cannot publish a non-reusable measurement to the content-addressed store; '
-                f'unknown identity facts: {resolved.identity.unknown_reasons}'
+                "cannot publish a non-reusable measurement to the content-addressed store; "
+                f"unknown identity facts: {resolved.identity.unknown_reasons}"
             )
-        if result.status != 'succeeded':
+        if result.status != "succeeded":
             raise ValueError(
-                f'only succeeded results become canonical; got {result.status!r} '
-                '(publish the attempt under attempts/ instead)'
+                f"only succeeded results become canonical; got {result.status!r} "
+                "(publish the attempt under attempts/ instead)"
             )
         return self._publish_at(
             self.run_path(resolved.identity.digest),
             lambda: self.lookup(resolved),
-            resolved=resolved, result=result, context=context, native_dir=native_dir,
-            attempt_metadata=attempt_metadata, manifest_notes=manifest_notes,
+            resolved=resolved,
+            result=result,
+            context=context,
+            native_dir=native_dir,
+            attempt_metadata=attempt_metadata,
+            manifest_notes=manifest_notes,
         )
 
     def _publish_at(
-        self, path: Path, existing_valid: Callable[[], RunBundle | None], **publish_kwargs: Any,
+        self,
+        path: Path,
+        existing_valid: Callable[[], RunBundle | None],
+        **publish_kwargs: Any,
     ) -> RunBundle:
         existing = existing_valid()
         if existing is not None:
@@ -285,7 +334,9 @@ class ResultStore:
 
     def _quarantine(self, path: Path) -> Path:
         """Move an invalid published run aside; never delete evidence."""
-        target = self.root / 'quarantine' / f'{path.name}-{_stamp()}-{secrets.token_hex(4)}'
+        target = (
+            self.root / "quarantine" / f"{path.name}-{_stamp()}-{secrets.token_hex(4)}"
+        )
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
             path.rename(target)
@@ -293,22 +344,30 @@ class ResultStore:
             pass  # a concurrent publisher already moved or replaced it
         return target
 
-    def _promotion_kwargs(self, attempt: RunBundle, destination: Path) -> dict[str, Any]:
+    def _promotion_kwargs(
+        self, attempt: RunBundle, destination: Path
+    ) -> dict[str, Any]:
         return {
-            'resolved': attempt.resolved,
-            'result': attempt.result,
-            'context': ExecutionContext(output_dir=destination),
-            'native_dir': attempt.path / 'native',
-            'attempt_metadata': {
-                'execution_context': attempt.attempt.get('execution_context'),
-                'source_attempt': {
-                    'path': str(attempt.path),
-                    'relative_path': _relative_or_none(attempt.path, self.root),
-                    'native_artifact_identity': attempt.manifest.get('native_artifact_identity'),
-                    'normalized_artifact_identity': attempt.manifest.get('normalized_artifact_identity'),
+            "resolved": attempt.resolved,
+            "result": attempt.result,
+            "context": ExecutionContext(output_dir=destination),
+            "native_dir": attempt.path / "native",
+            "attempt_metadata": {
+                "execution_context": attempt.attempt.get("execution_context"),
+                "source_attempt": {
+                    "path": str(attempt.path),
+                    "relative_path": _relative_or_none(attempt.path, self.root),
+                    "native_artifact_identity": attempt.manifest.get(
+                        "native_artifact_identity"
+                    ),
+                    "normalized_artifact_identity": attempt.manifest.get(
+                        "normalized_artifact_identity"
+                    ),
                 },
             },
-            'manifest_notes': {key: attempt.manifest.get(key) for key in _LINK_NOTE_KEYS},
+            "manifest_notes": {
+                key: attempt.manifest.get(key) for key in _LINK_NOTE_KEYS
+            },
         }
 
     def promote(self, attempt: RunBundle) -> RunBundle:
@@ -328,9 +387,9 @@ class ResultStore:
         is never also published as the measurement's canonical run (ADR-0012).
         """
         resolved = attempt.resolved
-        if not resolved.identity.reusable or attempt.result.status != 'succeeded':
-            raise ValueError('only a succeeded, reusable import can be published')
-        native_identity = str(attempt.manifest['native_artifact_identity'])
+        if not resolved.identity.reusable or attempt.result.status != "succeeded":
+            raise ValueError("only a succeeded, reusable import can be published")
+        native_identity = str(attempt.manifest["native_artifact_identity"])
         path = self.import_path(resolved.identity.digest, native_identity)
         return self._publish_at(
             path,

@@ -1,4 +1,5 @@
 """Measurement identity construction."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -18,7 +19,7 @@ from magnet_evals.jsonutil import (
 # participate in the digest; v1 hashed neither.
 # v3: operational request fields (endpoint URLs, required secret names) no
 # longer participate; they change how a measurement is reached, not what it is.
-IDENTITY_ALGORITHM = 'aiq-evals-measurement-v3+sha256'
+IDENTITY_ALGORITHM = "aiq-evals-measurement-v3+sha256"
 
 
 def _without_path(value: Any, path: Sequence[str]) -> Any:
@@ -39,7 +40,11 @@ def _without_empty_mappings(value: Any) -> Any:
     configure the same thing (e.g. after an endpoint URL was stripped)."""
     if isinstance(value, Mapping):
         pruned = {key: _without_empty_mappings(item) for key, item in value.items()}
-        return {key: item for key, item in pruned.items() if not (isinstance(item, Mapping) and not item)}
+        return {
+            key: item
+            for key, item in pruned.items()
+            if not (isinstance(item, Mapping) and not item)
+        }
     if isinstance(value, (list, tuple)):
         return [_without_empty_mappings(item) for item in value]
     return value
@@ -50,7 +55,8 @@ def _without_secret_names(value: Any) -> Any:
     if isinstance(value, Mapping):
         return {
             key: _without_secret_names(item)
-            for key, item in value.items() if str(key) not in SECRET_NAME_FIELDS
+            for key, item in value.items()
+            if str(key) not in SECRET_NAME_FIELDS
         }
     if isinstance(value, (list, tuple)):
         return [_without_secret_names(item) for item in value]
@@ -58,7 +64,8 @@ def _without_secret_names(value: Any) -> Any:
 
 
 def identity_request(
-    request: EvaluationRequest, operational_request_paths: Sequence[Sequence[str]] = (),
+    request: EvaluationRequest,
+    operational_request_paths: Sequence[Sequence[str]] = (),
 ) -> dict[str, Any]:
     """The request as a measurement input, without its operational fields.
 
@@ -72,8 +79,9 @@ def identity_request(
     which a reusable identity requires anyway.
     """
     data = _without_secret_names(request.to_dict())
-    data['models'] = [
-        _without_path(binding, ('provider_options', 'base_url')) for binding in data['models']
+    data["models"] = [
+        _without_path(binding, ("provider_options", "base_url"))
+        for binding in data["models"]
     ]
     for path in operational_request_paths:
         data = _without_path(data, tuple(path))
@@ -90,14 +98,14 @@ def adapter_source_digest(package: str | None) -> str:
     invalidate reuse).
     """
     if not package:
-        raise ValueError('adapter_source_digest needs a package name')
+        raise ValueError("adapter_source_digest needs a package name")
     spec = importlib.util.find_spec(package)
     if spec is None or not spec.submodule_search_locations:
-        raise ValueError(f'{package!r} is not an importable package')
+        raise ValueError(f"{package!r} is not an importable package")
     root = Path(next(iter(spec.submodule_search_locations)))
     entries = [
         [path.relative_to(root).as_posix(), sha256_file(path)]
-        for path in sorted(root.rglob('*.py'))
+        for path in sorted(root.rglob("*.py"))
     ]
     return sha256_json(entries)
 
@@ -108,17 +116,24 @@ def _unknown_identity_reasons(
     identity_facts: Mapping[str, Any],
 ) -> tuple[str, ...]:
     reasons: list[str] = []
-    if not request.task_revision and not identity_facts.get('task_source_sha256'):
-        reasons.append('task revision/source content is unknown')
+    if not request.task_revision and not identity_facts.get("task_source_sha256"):
+        reasons.append("task revision/source content is unknown")
     if not request.data_revision:
-        reasons.append('data revision is unknown')
+        reasons.append("data revision is unknown")
     for model in request.models:
-        reasons.extend(f'model role {model.role!r}: {reason}' for reason in model.identity_unknown_reasons)
+        reasons.extend(
+            f"model role {model.role!r}: {reason}"
+            for reason in model.identity_unknown_reasons
+        )
         if not (model.revision or model.cache_token):
-            reasons.append(f'model role {model.role!r} has no immutable revision/cache token')
-    if not resolved_facts.get('engine_revision') and not resolved_facts.get('engine_version'):
-        reasons.append('native engine revision/version is unknown')
-    extra = resolved_facts.get('identity_unknown_reasons') or []
+            reasons.append(
+                f"model role {model.role!r} has no immutable revision/cache token"
+            )
+    if not resolved_facts.get("engine_revision") and not resolved_facts.get(
+        "engine_version"
+    ):
+        reasons.append("native engine revision/version is unknown")
+    extra = resolved_facts.get("identity_unknown_reasons") or []
     if isinstance(extra, Sequence) and not isinstance(extra, (str, bytes)):
         reasons.extend(str(item) for item in extra)
     return tuple(dict.fromkeys(reasons))
@@ -156,14 +171,14 @@ def measurement_inputs(
     native_config = _without_empty_mappings(native_config)
     return normalize_json_object(
         {
-            'identity_schema': 3,
-            'engine': request.engine,
-            'adapter_version': adapter_version,
-            'engine_version': engine_version,
-            'engine_revision': resolved_facts.get('engine_revision'),
-            'request': identity_request(request, operational_request_paths),
-            'native_config': dict(native_config),
-            'identity_facts': dict(identity_facts or {}),
+            "identity_schema": 3,
+            "engine": request.engine,
+            "adapter_version": adapter_version,
+            "engine_version": engine_version,
+            "engine_revision": resolved_facts.get("engine_revision"),
+            "request": identity_request(request, operational_request_paths),
+            "native_config": dict(native_config),
+            "identity_facts": dict(identity_facts or {}),
         }
     )
 

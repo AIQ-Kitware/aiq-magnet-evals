@@ -1,4 +1,5 @@
 """Commands for discovering engines and inspecting local environments."""
+
 from __future__ import annotations
 
 import json
@@ -20,12 +21,12 @@ from magnet_evals.probes.source import inspect_checkout
 def _parse_checkouts(values: list[str]) -> dict[str, str]:
     parsed: dict[str, str] = {}
     for item in values:
-        if '=' not in item:
-            raise SystemExit(f'--checkout expects ENGINE=PATH, got {item!r}')
-        engine, path = item.split('=', 1)
+        if "=" not in item:
+            raise SystemExit(f"--checkout expects ENGINE=PATH, got {item!r}")
+        engine, path = item.split("=", 1)
         if engine not in ENGINE_SPECS:
-            known = ', '.join(sorted(ENGINE_SPECS))
-            raise SystemExit(f'unknown engine {engine!r}; expected one of: {known}')
+            known = ", ".join(sorted(ENGINE_SPECS))
+            raise SystemExit(f"unknown engine {engine!r}; expected one of: {known}")
         parsed[engine] = path
     return parsed
 
@@ -53,10 +54,14 @@ class Phase1ProbeCLI(kwconf.Config):
     """Capture local package/source facts without executing native evaluations."""
 
     checkout: Sequence[str] | None = kwconf.Value(
-        [], nargs='*', parser=str,
-        help='Upstream checkouts to inspect, as ENGINE=PATH (several may follow one --checkout).',
+        [],
+        nargs="*",
+        parser=str,
+        help="Upstream checkouts to inspect, as ENGINE=PATH (several may follow one --checkout).",
     )
-    output: str | Path | None = kwconf.Value(None, parser=str, help='Write a JSON probe report here.')
+    output: str | Path | None = kwconf.Value(
+        None, parser=str, help="Write a JSON probe report here."
+    )
 
     @classmethod
     def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
@@ -70,17 +75,21 @@ def _engines(as_json: bool) -> int:
     else:
         for key in sorted(ENGINE_SPECS):
             spec = ENGINE_SPECS[key]
-            print(f'{key}: {spec.repository}')
-            print(f'  pin_state={spec.pin_state} candidate_revision={spec.candidate_revision!r}')
-            print(f'  candidate_version={spec.candidate_version!r}')
-            print(f'  python_hint={spec.python_requirement_hint!r}')
+            print(f"{key}: {spec.repository}")
+            print(
+                f"  pin_state={spec.pin_state} candidate_revision={spec.candidate_revision!r}"
+            )
+            print(f"  candidate_version={spec.candidate_version!r}")
+            print(f"  python_hint={spec.python_requirement_hint!r}")
     return 0
 
 
 class EnginesCLI(kwconf.Config):
     """Show phase-1 engine research metadata."""
 
-    emit_json: bool = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
+    emit_json: bool = kwconf.Value(
+        False, isflag=True, alias=["json"], help="Emit JSON instead of text."
+    )
 
     @classmethod
     def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:
@@ -93,14 +102,18 @@ def _backends(as_json: bool) -> int:
         print(json.dumps(rows, indent=2, sort_keys=True))
     else:
         for key, row in sorted(rows.items()):
-            print(f'{key}: {row["module"]}:{row["factory"]} experimental={row["experimental"]}')
+            print(
+                f"{key}: {row['module']}:{row['factory']} experimental={row['experimental']}"
+            )
     return 0
 
 
 class BackendsCLI(kwconf.Config):
     """Show implemented lazy backend adapters."""
 
-    emit_json: bool = kwconf.Value(False, isflag=True, alias=['json'], help='Emit JSON instead of text.')
+    emit_json: bool = kwconf.Value(
+        False, isflag=True, alias=["json"], help="Emit JSON instead of text."
+    )
 
     @classmethod
     def main(cls, argv: Sequence[str] | str | bool | None = True, **kwargs: Any) -> int:

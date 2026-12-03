@@ -1,4 +1,5 @@
 """Register and dispatch the public evaluator commands."""
+
 from __future__ import annotations
 
 import sys
@@ -26,21 +27,21 @@ from magnet_evals.errors import AiqEvalsError
 class AiqMagnetEvalsCLI(kwconf.ModalCLI):
     """Backend-agnostic evaluation runtime and artifact tooling."""
 
-    __prog__ = 'aiq-magnet-evals'
+    __prog__ = "aiq-magnet-evals"
     __version__ = __version__
 
 
 for _command, _cli in (
-    ('phase1-probe', Phase1ProbeCLI),
-    ('engines', EnginesCLI),
-    ('backends', BackendsCLI),
-    ('validate', ValidateCLI),
-    ('resolve', ResolveCLI),
-    ('ensure', EnsureCLI),
-    ('run', RunCLI),
-    ('import-native', ImportNativeCLI),
-    ('show', ShowCLI),
-    ('swebench', SWEBenchCLI),
+    ("phase1-probe", Phase1ProbeCLI),
+    ("engines", EnginesCLI),
+    ("backends", BackendsCLI),
+    ("validate", ValidateCLI),
+    ("resolve", ResolveCLI),
+    ("ensure", EnsureCLI),
+    ("run", RunCLI),
+    ("import-native", ImportNativeCLI),
+    ("show", ShowCLI),
+    ("swebench", SWEBenchCLI),
 ):
     AiqMagnetEvalsCLI.register(_cli, command=_command)
 
@@ -50,5 +51,5 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return AiqMagnetEvalsCLI.main(argv=argv)
     except AiqEvalsError as ex:
-        print(f'aiq-magnet-evals: {ex}', file=sys.stderr)
+        print(f"aiq-magnet-evals: {ex}", file=sys.stderr)
         return 1

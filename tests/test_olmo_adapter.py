@@ -28,8 +28,8 @@ class FakeHarness:
 
     @classmethod
     def from_dict(cls, data):
-        if 'provider' not in data or not data['provider'].get('model'):
-            raise ValueError('provider model required')
+        if "provider" not in data or not data["provider"].get("model"):
+            raise ValueError("provider model required")
         return cls(data)
 
     def to_dict(self):
@@ -47,118 +47,138 @@ class FakeRunner:
 
     async def run_async(self):
         return {
-            'model': 'model-a',
-            'tasks': {
-                'tiny': {
-                    'num_instances': 2,
-                    'instances_saved': 2,
-                    'instances_processed': 2,
-                    'instances_failed': 0,
-                    'metrics': {'accuracy': {'exact': 1.0}, 'loss': {'mean': 0.25}},
-                    'primary_metric': 'accuracy:exact',
-                    'config': {'limit': 2},
-                    'predictions': [
+            "model": "model-a",
+            "tasks": {
+                "tiny": {
+                    "num_instances": 2,
+                    "instances_saved": 2,
+                    "instances_processed": 2,
+                    "instances_failed": 0,
+                    "metrics": {"accuracy": {"exact": 1.0}, "loss": {"mean": 0.25}},
+                    "primary_metric": "accuracy:exact",
+                    "config": {"limit": 2},
+                    "predictions": [
                         {
-                            'id': 's0',
-                            'scores': {'exact': 1.0},
-                            'outputs': [{'metadata': {'trajectory': {'steps': [{'tool': 'echo'}]}}}],
+                            "id": "s0",
+                            "scores": {"exact": 1.0},
+                            "outputs": [
+                                {
+                                    "metadata": {
+                                        "trajectory": {"steps": [{"tool": "echo"}]}
+                                    }
+                                }
+                            ],
                         }
                     ],
                 }
             },
-            'summary': {'tiny': {'metric': 'accuracy:exact', 'score': 1.0}},
-            'errors': [],
+            "summary": {"tiny": {"metric": "accuracy:exact", "score": 1.0}},
+            "errors": [],
         }
 
 
 class FailingRunner(FakeRunner):
     async def run_async(self):
-        output = self.kwargs['output_dir']
+        output = self.kwargs["output_dir"]
         from pathlib import Path
 
         path = Path(output)
         path.mkdir(parents=True, exist_ok=True)
-        (path / 'metrics.json').write_text(
+        (path / "metrics.json").write_text(
             json.dumps(
                 {
-                    'tasks': [
+                    "tasks": [
                         {
-                            'task': 'tiny',
-                            'num_instances': 1,
-                            'instances_saved': 1,
-                            'instances_processed': 2,
-                            'instances_failed': 1,
-                            'metrics': {},
-                            'error_summary': 'one hard failure',
+                            "task": "tiny",
+                            "num_instances": 1,
+                            "instances_saved": 1,
+                            "instances_processed": 2,
+                            "instances_failed": 1,
+                            "metrics": {},
+                            "error_summary": "one hard failure",
                         }
                     ],
-                    'errors': [{'task': 'tiny', 'error': 'hard failure budget exceeded'}],
+                    "errors": [
+                        {"task": "tiny", "error": "hard failure budget exceeded"}
+                    ],
                 }
             )
         )
-        raise RuntimeError('hard failure gate')
+        raise RuntimeError("hard failure gate")
 
 
 def fake_symbols(runner=FakeRunner):
-    return FakeHarness, runner, FakeSamplingParams, FakeTaskConfig, lambda specs: list(specs)
+    return (
+        FakeHarness,
+        runner,
+        FakeSamplingParams,
+        FakeTaskConfig,
+        lambda specs: list(specs),
+    )
 
 
 def make_request(**kwargs):
     data = {
-        'engine': 'olmo_eval',
-        'task': 'tiny',
-        'task_revision': 'task-rev',
-        'data_revision': 'data-rev',
-        'models': (
+        "engine": "olmo_eval",
+        "task": "tiny",
+        "task_revision": "task-rev",
+        "data_revision": "data-rev",
+        "models": (
             ModelBinding(
-                role='primary',
-                model='model-a',
-                provider='mock',
-                revision='model-rev',
+                role="primary",
+                model="model-a",
+                provider="mock",
+                revision="model-rev",
             ),
         ),
-        'generation': {'temperature': 0.0},
-        'task_options': {'limit': 2},
-        'engine_options': {'upstream_revision': 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'},
+        "generation": {"temperature": 0.0},
+        "task_options": {"limit": 2},
+        "engine_options": {
+            "upstream_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
     }
     data.update(kwargs)
     return EvaluationRequest(**data)
 
 
 def patch_runtime(monkeypatch, runner=FakeRunner):
-    monkeypatch.setattr(olmo_adapter, '_native_symbols', lambda: fake_symbols(runner))
-    monkeypatch.setattr(olmo_adapter, '_distribution_version', lambda: 'test-version')
+    monkeypatch.setattr(olmo_adapter, "_native_symbols", lambda: fake_symbols(runner))
+    monkeypatch.setattr(olmo_adapter, "_distribution_version", lambda: "test-version")
     # Simulate an executing checkout that matches the requested revision.
     monkeypatch.setattr(
         olmo_adapter,
-        'verify_engine_revision',
-        lambda requested, **_: (requested, {'observed_engine_revision': requested}, []),
+        "verify_engine_revision",
+        lambda requested, **_: (requested, {"observed_engine_revision": requested}, []),
     )
 
 
 def test_static_validation_does_not_need_native_runtime():
     backend = OlmoEvalBackend()
     backend.validate_request(make_request())
-    with pytest.raises(RequestValidationError, match='unknown olmo_eval engine_options'):
-        backend.validate_request(make_request(engine_options={'wat': 1}))
+    with pytest.raises(
+        RequestValidationError, match="unknown olmo_eval engine_options"
+    ):
+        backend.validate_request(make_request(engine_options={"wat": 1}))
 
 
-def test_resolve_and_execute_preserve_nested_metrics_and_trajectory(monkeypatch, tmp_path):
+def test_resolve_and_execute_preserve_nested_metrics_and_trajectory(
+    monkeypatch, tmp_path
+):
     patch_runtime(monkeypatch)
     backend = OlmoEvalBackend()
     resolved = backend.resolve(make_request())
     assert resolved.identity.reusable
-    assert resolved.native_config['harness_config']['provider']['model'] == 'model-a'
+    assert resolved.native_config["harness_config"]["provider"]["model"] == "model-a"
     result = asyncio.run(
-        backend.execute(resolved, ExecutionContext(output_dir=tmp_path / 'work'))
+        backend.execute(resolved, ExecutionContext(output_dir=tmp_path / "work"))
     )
-    assert result.status == 'succeeded'
+    assert result.status == "succeeded"
     assert FakeRunner.validated >= 1
     metrics = {(m.metric, m.scorer): m.value for m in result.records[0].metrics}
-    assert metrics[('accuracy', 'exact')] == 1.0
-    assert metrics[('loss', 'mean')] == 0.25
-    assert result.records[0].coverage.status == 'complete'
-    assert result.samples[0].trajectory['steps'][0]['tool'] == 'echo'
+    assert metrics[("accuracy", "exact")] == 1.0
+    assert metrics[("loss", "mean")] == 0.25
+    assert result.records[0].coverage.status == "complete"
+    assert result.samples[0].trajectory["steps"][0]["tool"] == "echo"
 
 
 def test_conflicting_provider_is_rejected(monkeypatch):
@@ -166,11 +186,11 @@ def test_conflicting_provider_is_rejected(monkeypatch):
     backend = OlmoEvalBackend()
     request = make_request(
         engine_options={
-            'upstream_revision': 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
-            'harness_config': {'provider': {'model': 'different-model'}},
+            "upstream_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "harness_config": {"provider": {"model": "different-model"}},
         }
     )
-    with pytest.raises(RequestValidationError, match='conflicting model'):
+    with pytest.raises(RequestValidationError, match="conflicting model"):
         backend.resolve(request)
 
 
@@ -179,11 +199,11 @@ def test_hard_failure_artifacts_never_become_success(monkeypatch, tmp_path):
     backend = OlmoEvalBackend()
     resolved = backend.resolve(make_request())
     result = asyncio.run(
-        backend.execute(resolved, ExecutionContext(output_dir=tmp_path / 'work'))
+        backend.execute(resolved, ExecutionContext(output_dir=tmp_path / "work"))
     )
-    assert result.status == 'failed'
-    assert 'hard failure gate' in result.diagnostics['execution_error']
-    assert result.records[0].coverage.status == 'partial'
+    assert result.status == "failed"
+    assert "hard failure gate" in result.diagnostics["execution_error"]
+    assert result.records[0].coverage.status == "partial"
 
 
 def test_run_facade_publishes_success_only_after_adapter_returns(monkeypatch, tmp_path):
@@ -192,17 +212,17 @@ def test_run_facade_publishes_success_only_after_adapter_returns(monkeypatch, tm
     bundle = asyncio.run(
         run_evaluation_async(
             resolved,
-            ExecutionContext(output_dir=tmp_path / 'bundle'),
+            ExecutionContext(output_dir=tmp_path / "bundle"),
         )
     )
     assert bundle.complete
-    assert bundle.result.status == 'succeeded'
+    assert bundle.result.status == "succeeded"
     assert bundle.resolved.identity.digest == resolved.identity.digest
 
 
 def _write_native_metrics(root, payload):
     root.mkdir(parents=True, exist_ok=True)
-    (root / 'metrics.json').write_text(json.dumps(payload) + '\n')
+    (root / "metrics.json").write_text(json.dumps(payload) + "\n")
 
 
 def test_import_native_artifact_validates_task_model_provider(monkeypatch, tmp_path):
@@ -211,41 +231,41 @@ def test_import_native_artifact_validates_task_model_provider(monkeypatch, tmp_p
     patch_runtime(monkeypatch)
     backend = OlmoEvalBackend()
     resolved = backend.resolve(make_request())
-    native = tmp_path / 'native-import'
+    native = tmp_path / "native-import"
     payload = {
-        'model': 'model-a',
-        'model_path': 'model-a',
-        'provider': 'mock',
-        'tasks': {
-            'tiny': {
-                'num_instances': 2,
-                'instances_saved': 2,
-                'instances_processed': 2,
-                'instances_failed': 0,
-                'metrics': {'accuracy': {'exact': 0.5}},
-                'primary_metric': 'accuracy:exact',
-                'config': {'limit': 2},
+        "model": "model-a",
+        "model_path": "model-a",
+        "provider": "mock",
+        "tasks": {
+            "tiny": {
+                "num_instances": 2,
+                "instances_saved": 2,
+                "instances_processed": 2,
+                "instances_failed": 0,
+                "metrics": {"accuracy": {"exact": 0.5}},
+                "primary_metric": "accuracy:exact",
+                "config": {"limit": 2},
             }
         },
-        'errors': [],
+        "errors": [],
     }
     _write_native_metrics(native, payload)
     result = backend.import_results(
         resolved,
         str(native),
-        ExecutionContext(output_dir=tmp_path / 'bundle'),
+        ExecutionContext(output_dir=tmp_path / "bundle"),
     )
-    assert result.status == 'succeeded'
-    assert result.diagnostics['import_validation']['model_path_verified'] is True
-    assert result.diagnostics['import_validation']['present_tasks'] == ['tiny']
+    assert result.status == "succeeded"
+    assert result.diagnostics["import_validation"]["model_path_verified"] is True
+    assert result.diagnostics["import_validation"]["present_tasks"] == ["tiny"]
 
-    payload['model_path'] = 'some-other-model'
+    payload["model_path"] = "some-other-model"
     _write_native_metrics(native, payload)
-    with pytest.raises(ArtifactError, match='model_path does not match'):
+    with pytest.raises(ArtifactError, match="model_path does not match"):
         backend.import_results(
             resolved,
             str(native),
-            ExecutionContext(output_dir=tmp_path / 'bundle2'),
+            ExecutionContext(output_dir=tmp_path / "bundle2"),
         )
 
 
@@ -253,55 +273,55 @@ def test_import_missing_resolved_task_is_incomplete(monkeypatch, tmp_path):
     patch_runtime(monkeypatch)
     backend = OlmoEvalBackend()
     resolved = backend.resolve(make_request())
-    native = tmp_path / 'native-import'
+    native = tmp_path / "native-import"
     _write_native_metrics(
         native,
         {
-            'model_path': 'model-a',
-            'provider': 'mock',
-            'tasks': {},
-            'errors': [],
+            "model_path": "model-a",
+            "provider": "mock",
+            "tasks": {},
+            "errors": [],
         },
     )
     result = backend.import_results(
         resolved,
         str(native),
-        ExecutionContext(output_dir=tmp_path / 'bundle'),
+        ExecutionContext(output_dir=tmp_path / "bundle"),
     )
-    assert result.status == 'incomplete'
-    assert result.diagnostics['import_validation']['missing_tasks'] == ['tiny']
+    assert result.status == "incomplete"
+    assert result.diagnostics["import_validation"]["missing_tasks"] == ["tiny"]
 
 
 def test_top_level_native_task_error_is_not_success(monkeypatch, tmp_path):
     patch_runtime(monkeypatch)
     backend = OlmoEvalBackend()
     resolved = backend.resolve(make_request())
-    native = tmp_path / 'native-import'
+    native = tmp_path / "native-import"
     _write_native_metrics(
         native,
         {
-            'model_path': 'model-a',
-            'provider': 'mock',
-            'tasks': {
-                'tiny': {
-                    'num_instances': 0,
-                    'instances_saved': 0,
-                    'instances_processed': 0,
-                    'instances_failed': 0,
-                    'metrics': {},
-                    'config': {},
+            "model_path": "model-a",
+            "provider": "mock",
+            "tasks": {
+                "tiny": {
+                    "num_instances": 0,
+                    "instances_saved": 0,
+                    "instances_processed": 0,
+                    "instances_failed": 0,
+                    "metrics": {},
+                    "config": {},
                 }
             },
-            'errors': [{'task': 'tiny', 'error': 'task setup failed'}],
+            "errors": [{"task": "tiny", "error": "task setup failed"}],
         },
     )
     result = backend.import_results(
         resolved,
         str(native),
-        ExecutionContext(output_dir=tmp_path / 'bundle'),
+        ExecutionContext(output_dir=tmp_path / "bundle"),
     )
-    assert result.status == 'failed'
-    assert result.records[0].error == 'task setup failed'
+    assert result.status == "failed"
+    assert result.records[0].error == "task setup failed"
 
 
 class CancellingRunner(FakeRunner):
@@ -322,7 +342,7 @@ def test_adapter_preserves_cancellation_for_runner_cleanup(monkeypatch, tmp_path
 
     async def scenario():
         task = asyncio.create_task(
-            backend.execute(resolved, ExecutionContext(output_dir=tmp_path / 'work'))
+            backend.execute(resolved, ExecutionContext(output_dir=tmp_path / "work"))
         )
         await asyncio.sleep(0)
         task.cancel()
@@ -338,13 +358,18 @@ def test_endpoint_url_is_not_a_measurement_input(monkeypatch):
     backend = OlmoEvalBackend()
 
     def with_url(url):
-        primary = ModelBinding(role='primary', model='model-a', provider='mock', revision='model-rev',
-                               provider_options={'base_url': url})
+        primary = ModelBinding(
+            role="primary",
+            model="model-a",
+            provider="mock",
+            revision="model-rev",
+            provider_options={"base_url": url},
+        )
         return backend.resolve(make_request(models=(primary,)))
 
-    a, b = with_url('http://a/v1'), with_url('http://b/v1')
+    a, b = with_url("http://a/v1"), with_url("http://b/v1")
     assert a.identity == b.identity
-    assert a.native_config['harness_config']['provider']['base_url'] == 'http://a/v1'
+    assert a.native_config["harness_config"]["provider"]["base_url"] == "http://a/v1"
 
 
 def test_harness_endpoint_url_is_not_a_measurement_input(monkeypatch):
@@ -354,16 +379,30 @@ def test_harness_endpoint_url_is_not_a_measurement_input(monkeypatch):
     backend = OlmoEvalBackend()
 
     def with_harness_url(url):
-        return backend.resolve(make_request(engine_options={
-            'upstream_revision': 'e' * 40, 'harness_config': {'provider': {'base_url': url}},
-        }))
+        return backend.resolve(
+            make_request(
+                engine_options={
+                    "upstream_revision": "e" * 40,
+                    "harness_config": {"provider": {"base_url": url}},
+                }
+            )
+        )
 
-    a, b = with_harness_url('http://a/v1'), with_harness_url('http://b/v1')
+    a, b = with_harness_url("http://a/v1"), with_harness_url("http://b/v1")
     assert a.identity == b.identity
-    via_binding = backend.resolve(make_request(
-        models=(ModelBinding(role='primary', model='model-a', provider='mock', revision='model-rev',
-                             provider_options={'base_url': 'http://c/v1'}),),
-    ))
+    via_binding = backend.resolve(
+        make_request(
+            models=(
+                ModelBinding(
+                    role="primary",
+                    model="model-a",
+                    provider="mock",
+                    revision="model-rev",
+                    provider_options={"base_url": "http://c/v1"},
+                ),
+            ),
+        )
+    )
     assert via_binding.identity == a.identity  # both locations measure the same thing
 
 
@@ -374,11 +413,17 @@ def test_nested_secret_names_in_the_harness_are_not_measurement_inputs(monkeypat
     backend = OlmoEvalBackend()
 
     def with_secret(name):
-        return backend.resolve(make_request(engine_options={
-            'upstream_revision': 'e' * 40,
-            'harness_config': {'provider': {'required_secrets': [name]}},
-        }))
+        return backend.resolve(
+            make_request(
+                engine_options={
+                    "upstream_revision": "e" * 40,
+                    "harness_config": {"provider": {"required_secrets": [name]}},
+                }
+            )
+        )
 
-    a, b = with_secret('KEY_A'), with_secret('KEY_B')
+    a, b = with_secret("KEY_A"), with_secret("KEY_B")
     assert a.identity == b.identity
-    assert a.native_config['harness_config']['provider']['required_secrets'] == ['KEY_A']
+    assert a.native_config["harness_config"]["provider"]["required_secrets"] == [
+        "KEY_A"
+    ]

@@ -16,14 +16,14 @@ from magnet_evals.probes.model import ProbeRecord, ProbeStatus
 def host_facts() -> dict[str, Any]:
     """Capture non-secret host facts useful for reproducing a probe."""
     return {
-        'python': sys.version.split()[0],
-        'python_executable': str(Path(sys.executable).resolve()),
-        'platform': platform.platform(),
-        'machine': platform.machine(),
-        'implementation': platform.python_implementation(),
-        'uv': shutil.which('uv'),
-        'git': shutil.which('git'),
-        'cwd': os.getcwd(),
+        "python": sys.version.split()[0],
+        "python_executable": str(Path(sys.executable).resolve()),
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "implementation": platform.python_implementation(),
+        "uv": shutil.which("uv"),
+        "git": shutil.which("git"),
+        "cwd": os.getcwd(),
     }
 
 
@@ -40,25 +40,25 @@ def probe_engine_import(engine: str) -> ProbeRecord:
     version = _distribution_version(spec.distribution)
     if module_found:
         return ProbeRecord(
-            probe=f'engine-import:{engine}',
+            probe=f"engine-import:{engine}",
             status=ProbeStatus.PASS,
-            summary=f'{spec.module} is importable in the current interpreter',
+            summary=f"{spec.module} is importable in the current interpreter",
             details={
-                'engine': engine,
-                'module': spec.module,
-                'distribution': spec.distribution,
-                'distribution_version': version,
+                "engine": engine,
+                "module": spec.module,
+                "distribution": spec.distribution,
+                "distribution_version": version,
             },
         )
     return ProbeRecord(
-        probe=f'engine-import:{engine}',
+        probe=f"engine-import:{engine}",
         status=ProbeStatus.BLOCKED,
-        summary=f'{spec.module} is not installed in the current interpreter',
+        summary=f"{spec.module} is not installed in the current interpreter",
         details={
-            'engine': engine,
-            'module': spec.module,
-            'distribution': spec.distribution,
-            'distribution_version': version,
+            "engine": engine,
+            "module": spec.module,
+            "distribution": spec.distribution,
+            "distribution_version": version,
         },
     )
 

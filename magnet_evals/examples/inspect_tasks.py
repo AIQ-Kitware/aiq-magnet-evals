@@ -27,9 +27,7 @@ from inspect_ai.util import (
 #: The Docker sandbox image, pinned by digest. It is defined in this module's
 #: source, so the measurement identity (which hashes the task source) changes
 #: whenever the sandbox image does.
-DOCKER_SANDBOX_IMAGE = (
-    "ubuntu:24.04@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3"
-)
+DOCKER_SANDBOX_IMAGE = "ubuntu:24.04@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3"
 
 
 @modelapi(name="aiq_example")
@@ -37,8 +35,11 @@ class ExampleModel(ModelAPI):
     """Calls the first offered tool once with ``value=2``, then answers "4"."""
 
     async def generate(
-        self, input: list[ChatMessage], tools: list[ToolInfo],
-        tool_choice: ToolChoice, config: GenerateConfig,
+        self,
+        input: list[ChatMessage],
+        tools: list[ToolInfo],
+        tool_choice: ToolChoice,
+        config: GenerateConfig,
     ) -> ModelOutput:
         del tool_choice, config
         if tools and not any(message.role == "tool" for message in input):
@@ -115,13 +116,17 @@ def docker_sandbox_task() -> Task:
     The container has no network and no host mounts; Inspect creates it for
     the sample and removes it afterwards.
     """
-    compose = ComposeConfig(services={"default": ComposeService(
-        image=DOCKER_SANDBOX_IMAGE,
-        command="tail -f /dev/null",
-        init=True,
-        network_mode="none",
-        stop_grace_period="1s",
-    )})
+    compose = ComposeConfig(
+        services={
+            "default": ComposeService(
+                image=DOCKER_SANDBOX_IMAGE,
+                command="tail -f /dev/null",
+                init=True,
+                network_mode="none",
+                stop_grace_period="1s",
+            )
+        }
+    )
     return Task(
         dataset=[Sample(input="Use aiq_example_sandbox_double on two.", target="4")],
         solver=[use_tools(aiq_example_sandbox_double()), generate()],
