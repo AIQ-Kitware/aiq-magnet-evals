@@ -27,7 +27,7 @@ import asyncio
 import contextlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import AsyncIterator, Literal, Mapping
+from typing import AsyncGenerator, Literal, Mapping
 
 from magnet_evals.artifacts import RunBundle, native_source_identity
 from magnet_evals.contracts import (
@@ -190,7 +190,7 @@ async def _ensure_import(
 
 
 @contextlib.asynccontextmanager
-async def _held_or_acquire(store: ResultStore, lock_held: bool, digest: str) -> AsyncIterator[bool]:
+async def _held_or_acquire(store: ResultStore, lock_held: bool, digest: str) -> AsyncGenerator[bool, None]:
     """Yield whether we waited; take the acquisition lock unless the caller holds it."""
     if lock_held:
         yield False

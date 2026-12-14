@@ -1,8 +1,10 @@
-"""Every packaged example request runs from the installed package (plan P8-03).
+"""Deterministic installed-package examples execute and reuse (plan P8-03).
 
-``examples/*.json`` use only ``magnet_evals.examples`` modules, never
-``tests.native``, so they work from an installed wheel. Run this file in each
-engine's environment; examples whose engine is not importable are skipped:
+The example inventory also includes templates and specialized requests that
+need checkout-only task data or a configured model. Validate their request
+schema here, but leave execution to their dedicated acceptance protocols.
+Run this file in each engine's environment; examples whose engine is not
+importable are skipped:
 
     <inspect-venv>/bin/python -m pytest -q tests/native/test_examples_native.py
     PYTHONPATH=$PWD <olmo-checkout>/.venv/bin/python -m pytest -q tests/native/test_examples_native.py
@@ -28,6 +30,11 @@ EXAMPLES = Path(__file__).resolve().parents[2] / 'examples'
 ENGINE_MODULE = {'inspect_ai': 'inspect_ai', 'olmo_eval': 'olmo_eval', 'helm': 'helm'}
 # Templates with placeholder tasks/models document the request shape only.
 TEMPLATES = {'inspect_ai_request.json', 'olmo_eval_request.json'}
+# These are not standalone installed-package smoke tests. Harbor's request
+# uses the checkout's Docker task fixture (dev/ci/native_harbor.sh); Verified
+# needs a caller-selected model, credentials, and pinned benchmark images
+# (docs/swebench.md and dev/ci/swebench_verified_acceptance.sh).
+SPECIALIZED = {'harbor_synthetic_request.json', 'swebench_verified_request.json'}
 # (selector, expected value) for the claim-facing metric of each runnable example.
 EXPECTED = {
     'helm_request.json': ({'metric': 'exact_match', 'group': 'test', 'score': None}, None),
@@ -39,7 +46,8 @@ EXPECTED = {
     'olmo_local_request.json': ({'metric': 'contains_42'}, 1.0),
     'olmo_agent_request.json': ({'metric': 'contains_42'}, 1.0),
 }
-RUNNABLE = sorted(p for p in EXAMPLES.glob('*.json') if p.name not in TEMPLATES)
+RUNNABLE = sorted(p for p in EXAMPLES.glob('*.json')
+                  if p.name not in TEMPLATES | SPECIALIZED)
 # Opt-in: needs a Docker daemon usable by this user.
 DOCKER_EXAMPLES = {'inspect_docker_sandbox_request.json'}
 
@@ -51,6 +59,14 @@ def _docker_usable() -> bool:
 
 def test_every_runnable_example_has_an_expectation():
     assert {p.name for p in RUNNABLE} == set(EXPECTED)
+    assert not (TEMPLATES & SPECIALIZED or set(EXPECTED) & (TEMPLATES | SPECIALIZED))
+    assert {p.name for p in EXAMPLES.glob('*.json')} == (
+        set(EXPECTED) | TEMPLATES | SPECIALIZED)
+
+
+@pytest.mark.parametrize('path', sorted(EXAMPLES.glob('*.json')), ids=lambda p: p.name)
+def test_example_request_schema(path):
+    EvaluationRequest.from_dict(json.loads(path.read_text()))
 
 
 def test_examples_do_not_depend_on_test_modules():

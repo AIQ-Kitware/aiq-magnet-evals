@@ -81,7 +81,7 @@ extend-exclude = ["tests/fixtures/harbor-native", "tests/fixtures/harbor-hardkil
 # OLMo's @register need it); they only ever load inside that engine's worker.
 [[tool.ty.overrides]]
 include = ["magnet_evals/examples/inspect_tasks.py", "magnet_evals/examples/olmo_tasks.py"]
-rules = { unresolved-import = "ignore" }
+rules = { import-not-found = "ignore" }
 
 [tool.coverage.run]
 branch = true

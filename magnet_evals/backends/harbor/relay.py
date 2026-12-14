@@ -89,12 +89,15 @@ def main(argv=True):
     import kwconf
 
     class Config(kwconf.Config):
-        upstream = kwconf.Value(None, required=True)
+        upstream = kwconf.Value(None, type=str, required=True)
         bind = kwconf.Value("0.0.0.0")
         port = kwconf.Value(8080, type=int)
 
     args = Config.cli(argv=argv, strict=True, special_options=False)
-    with relay(args.upstream, args.bind, args.port):
+    upstream = args.upstream
+    if not isinstance(upstream, str) or not upstream.strip():
+        raise ValueError("--upstream must be a non-empty URL")
+    with relay(upstream, args.bind, args.port):
         threading.Event().wait()
     return 0
 
