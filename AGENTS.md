@@ -9,7 +9,7 @@ engine when computation is required.
 ## Names
 
 - Repository and distribution: `aiq-magnet-evals`
-  (https://github.com/Erotemic/aiq-magnet-evals); import package `magnet_evals`;
+  (https://github.com/AIQ-Kitware/aiq-magnet-evals); import package `magnet_evals`;
   CLI `aiq-magnet-evals` (`aiq-evals` remains as an alias).
 - Some `aiq-evals` strings are deliberately unchanged because they are artifact
   or identity inputs: the identity algorithm prefix `aiq-evals-measurement-v*` (currently v3),

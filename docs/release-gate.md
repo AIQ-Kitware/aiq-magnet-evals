@@ -30,6 +30,32 @@ required at release time through G10. A network error in an `external` test is r
 `release_gate` tests, and a second failure is a real failure. Dependency
 installation in the CI scripts is retried at most three times with backoff.
 
+## Publishing through GitHub Actions
+
+The authoritative CI configuration is `[tool.xcookie]` in `pyproject.toml`.
+Regenerate the workflows using XCookie's `generate` command, rather than editing
+its generated YAML. The static project version and the matching literal
+`magnet_evals.__version__` are synchronized by `xcookie bump`; refresh the
+lockfile with `dev/refresh_locks.sh` after a version or dependency change.
+
+Configure GitHub environments `testpypi` and `pypi` in
+[repository settings](https://github.com/AIQ-Kitware/aiq-magnet-evals/settings/environments).
+Restrict the production environment to the `release` branch and use reviewer
+protection when available. Register a trusted publisher on both registries
+(project name `aiq-magnet-evals`, owner `AIQ-Kitware`, repository
+`aiq-magnet-evals`, workflow `release.yml`, environment `testpypi` or `pypi`,
+respectively). For a first upload, use the registry's account-level pending
+publisher form. No Twine token or GPG signing secret is required.
+
+Pushing to `main` builds and publishes to TestPyPI; the `release.yml` workflow
+can also be dispatched manually with `build-only` or `testpypi` selected.
+After the required checks above are satisfied on the intended release commit,
+promote it to the organization repository with `git push aiq <validated-commit>:release`
+(assuming `aiq` points to `AIQ-Kitware/aiq-magnet-evals`). Production
+publishing and GitHub release/tag creation then run from the `release` branch.
+Do not push a tag as the release trigger. Confirm the resulting package and add
+the appropriate PyPI co-owners after the first publication.
+
 ## Status at 2026-09-29
 
 See the record appended below. G8 has not run: nothing has been pushed, because

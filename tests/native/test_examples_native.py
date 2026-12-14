@@ -86,6 +86,11 @@ def test_every_runnable_example_has_an_expectation():
     assert {p.name for p in RUNNABLE} == set(EXPECTED)
 
 
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.json")), ids=lambda p: p.name)
+def test_example_request_schema(path):
+    EvaluationRequest.from_dict(json.loads(path.read_text()))
+
+
 def test_examples_do_not_depend_on_test_modules():
     for path in EXAMPLES.glob("*.json"):
         assert "tests." not in path.read_text(), path.name

@@ -1,6 +1,5 @@
 """Backend-agnostic evaluation runtime and artifact interface."""
 
-from magnet_evals._version import __version__
 from magnet_evals.artifacts import native_source_identity
 from magnet_evals.contracts import (
     EvaluationRequest,
@@ -27,6 +26,8 @@ from magnet_evals.runner import (
     validate_request,
 )
 from magnet_evals.store import ResultStore
+
+__version__ = "0.1.0"
 
 __all__ = [
     "ENGINE_SPECS",
