@@ -46,7 +46,7 @@ jobs:
       shell: bash
       run: |-
         python -m pip install pip uv -U
-        python -m uv pip install setuptools>=77 wheel build twine
+        python -m uv pip install "setuptools>=77" wheel build twine
         python -m build --sdist --outdir wheelhouse
         python -m twine check ./wheelhouse/aiq_magnet_evals*.tar.gz
     - name: Show built files
@@ -83,7 +83,7 @@ jobs:
       shell: bash
       run: |-
         python -m pip install pip uv -U
-        python -m uv pip install setuptools>=77 wheel build twine
+        python -m uv pip install "setuptools>=77" wheel build twine
         python -m build --wheel --outdir wheelhouse
         python -m twine check ./wheelhouse/aiq_magnet_evals*.whl
     - name: Show built files
@@ -118,48 +118,6 @@ jobs:
     - name: Show files to upload
       shell: bash
       run: ls -la wheelhouse
-    - name: Sign distributions
-      env:
-        GPG_SECRET_SIGNING_SUBKEY_B64: ${{ secrets.GPG_SECRET_SIGNING_SUBKEY_B64 }}
-        GPG_PUBLIC_KEY_B64: ${{ secrets.GPG_PUBLIC_KEY_B64 }}
-        GPG_OWNER_TRUST_B64: ${{ secrets.GPG_OWNER_TRUST_B64 }}
-      run: |-
-        GPG_EXECUTABLE=gpg
-        $GPG_EXECUTABLE --version
-        openssl version
-        $GPG_EXECUTABLE --list-keys
-        echo "Importing GPG keys from CI secrets"
-        printf '%s' "$GPG_PUBLIC_KEY_B64" | base64 -d | $GPG_EXECUTABLE --import
-        printf '%s' "$GPG_OWNER_TRUST_B64" | base64 -d | $GPG_EXECUTABLE --import-ownertrust
-        printf '%s' "$GPG_SECRET_SIGNING_SUBKEY_B64" | base64 -d | $GPG_EXECUTABLE --import
-        echo "Finish importing GPG keys"
-        $GPG_EXECUTABLE --list-keys || true
-        $GPG_EXECUTABLE --list-keys
-        GPG_KEYID=$(cat dev/public_gpg_key)
-        echo "GPG_KEYID = '$GPG_KEYID'"
-        IMPORTED_FPR=$($GPG_EXECUTABLE --list-keys --with-colons "$GPG_KEYID" | awk -F: '/^fpr/ { print $10; exit }')
-        if [[ "$IMPORTED_FPR" != "$GPG_KEYID" ]]; then echo "ERROR: imported GPG fingerprint $IMPORTED_FPR does not match pinned $GPG_KEYID"; exit 1; fi
-        echo "GPG fingerprint verified: $IMPORTED_FPR"
-        VERSION=$(python -c 'import ast, pathlib; tree = ast.parse(pathlib.Path('"'"'magnet_evals/__init__.py'"'"').read_text()); print(next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "__version__" for t in n.targets)))')
-        python -m pip install pip uv -U
-        python -m pip install packaging twine -U
-        python -m pip install urllib3 requests[security]
-        GPG_SIGN_CMD="$GPG_EXECUTABLE --batch --yes --detach-sign --armor --local-user $GPG_KEYID"
-        WHEEL_PATHS=(wheelhouse/*.whl wheelhouse/*.tar.gz)
-        WHEEL_PATHS_STR=$(printf '"%s" ' "${WHEEL_PATHS[@]}")
-        echo "$WHEEL_PATHS_STR"
-        for WHEEL_PATH in "${WHEEL_PATHS[@]}"
-        do
-            echo "------"
-            echo "WHEEL_PATH = $WHEEL_PATH"
-            $GPG_SIGN_CMD --output $WHEEL_PATH.asc $WHEEL_PATH
-            $GPG_EXECUTABLE --verify $WHEEL_PATH.asc $WHEEL_PATH  || echo "hack, the first run of gpg very fails"
-            $GPG_EXECUTABLE --verify $WHEEL_PATH.asc $WHEEL_PATH
-        done
-        ls -la wheelhouse
-        python -m pip install opentimestamps-client
-        ots stamp wheelhouse/*.whl wheelhouse/*.tar.gz wheelhouse/*.asc
-        ls -la wheelhouse
     - name: Prepare publish directory
       shell: bash
       run: |-
@@ -184,8 +142,6 @@ jobs:
           wheelhouse/*.whl
           wheelhouse/*.zip
           wheelhouse/*.tar.gz
-          wheelhouse/*.asc
-          wheelhouse/*.ots
     permissions:
       contents: read
       id-token: write
@@ -214,48 +170,6 @@ jobs:
     - name: Show files to upload
       shell: bash
       run: ls -la wheelhouse
-    - name: Sign distributions
-      env:
-        GPG_SECRET_SIGNING_SUBKEY_B64: ${{ secrets.GPG_SECRET_SIGNING_SUBKEY_B64 }}
-        GPG_PUBLIC_KEY_B64: ${{ secrets.GPG_PUBLIC_KEY_B64 }}
-        GPG_OWNER_TRUST_B64: ${{ secrets.GPG_OWNER_TRUST_B64 }}
-      run: |-
-        GPG_EXECUTABLE=gpg
-        $GPG_EXECUTABLE --version
-        openssl version
-        $GPG_EXECUTABLE --list-keys
-        echo "Importing GPG keys from CI secrets"
-        printf '%s' "$GPG_PUBLIC_KEY_B64" | base64 -d | $GPG_EXECUTABLE --import
-        printf '%s' "$GPG_OWNER_TRUST_B64" | base64 -d | $GPG_EXECUTABLE --import-ownertrust
-        printf '%s' "$GPG_SECRET_SIGNING_SUBKEY_B64" | base64 -d | $GPG_EXECUTABLE --import
-        echo "Finish importing GPG keys"
-        $GPG_EXECUTABLE --list-keys || true
-        $GPG_EXECUTABLE --list-keys
-        GPG_KEYID=$(cat dev/public_gpg_key)
-        echo "GPG_KEYID = '$GPG_KEYID'"
-        IMPORTED_FPR=$($GPG_EXECUTABLE --list-keys --with-colons "$GPG_KEYID" | awk -F: '/^fpr/ { print $10; exit }')
-        if [[ "$IMPORTED_FPR" != "$GPG_KEYID" ]]; then echo "ERROR: imported GPG fingerprint $IMPORTED_FPR does not match pinned $GPG_KEYID"; exit 1; fi
-        echo "GPG fingerprint verified: $IMPORTED_FPR"
-        VERSION=$(python -c 'import ast, pathlib; tree = ast.parse(pathlib.Path('"'"'magnet_evals/__init__.py'"'"').read_text()); print(next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "__version__" for t in n.targets)))')
-        python -m pip install pip uv -U
-        python -m pip install packaging twine -U
-        python -m pip install urllib3 requests[security]
-        GPG_SIGN_CMD="$GPG_EXECUTABLE --batch --yes --detach-sign --armor --local-user $GPG_KEYID"
-        WHEEL_PATHS=(wheelhouse/*.whl wheelhouse/*.tar.gz)
-        WHEEL_PATHS_STR=$(printf '"%s" ' "${WHEEL_PATHS[@]}")
-        echo "$WHEEL_PATHS_STR"
-        for WHEEL_PATH in "${WHEEL_PATHS[@]}"
-        do
-            echo "------"
-            echo "WHEEL_PATH = $WHEEL_PATH"
-            $GPG_SIGN_CMD --output $WHEEL_PATH.asc $WHEEL_PATH
-            $GPG_EXECUTABLE --verify $WHEEL_PATH.asc $WHEEL_PATH  || echo "hack, the first run of gpg very fails"
-            $GPG_EXECUTABLE --verify $WHEEL_PATH.asc $WHEEL_PATH
-        done
-        ls -la wheelhouse
-        python -m pip install opentimestamps-client
-        ots stamp wheelhouse/*.whl wheelhouse/*.tar.gz wheelhouse/*.asc
-        ls -la wheelhouse
     - name: Prepare publish directory
       shell: bash
       run: |-
@@ -279,8 +193,6 @@ jobs:
           wheelhouse/*.whl
           wheelhouse/*.zip
           wheelhouse/*.tar.gz
-          wheelhouse/*.asc
-          wheelhouse/*.ots
     permissions:
       contents: read
       id-token: write
@@ -357,11 +269,11 @@ jobs:
 # This release workflow file:
 #   .github/workflows/release.yml
 # Workflow page:
-#   https://github.com/AIQ-Kitware/aiq-evals/actions/workflows/release.yml
+#   https://github.com/AIQ-Kitware/aiq-magnet-evals/actions/workflows/release.yml
 # Workflow source:
-#   https://github.com/AIQ-Kitware/aiq-evals/blob/main/.github/workflows/release.yml
+#   https://github.com/AIQ-Kitware/aiq-magnet-evals/blob/main/.github/workflows/release.yml
 # GitHub environments:
-#   https://github.com/AIQ-Kitware/aiq-evals/settings/environments
+#   https://github.com/AIQ-Kitware/aiq-magnet-evals/settings/environments
 #
 # Official references:
 #   https://docs.pypi.org/trusted-publishers/
@@ -376,7 +288,7 @@ jobs:
 #        - testpypi
 #        - pypi
 #      URL:
-#        https://github.com/AIQ-Kitware/aiq-evals/settings/environments
+#        https://github.com/AIQ-Kitware/aiq-magnet-evals/settings/environments
 #
 #     Some xcookie setups will expect a setup like:
 #
@@ -405,7 +317,7 @@ jobs:
 #
 #   2. In PyPI, add a trusted publisher for this project:
 #        owner: AIQ-Kitware
-#        repository: aiq-evals
+#        repository: aiq-magnet-evals
 #        workflow filename: release.yml
 #        environment: pypi
 #      Project publishing page:
@@ -419,7 +331,7 @@ jobs:
 #
 #   3. In TestPyPI, add a trusted publisher for this project:
 #        owner: AIQ-Kitware
-#        repository: aiq-evals
+#        repository: aiq-magnet-evals
 #        workflow filename: release.yml
 #        environment: testpypi
 #      Project publishing page:

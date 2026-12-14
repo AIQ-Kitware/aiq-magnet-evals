@@ -8,8 +8,9 @@ version = "0.1.0"
 description = "Backend-agnostic evaluation runtime and artifact interface for AIQ"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
-authors = [{ name = "Kitware" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "MAGNET Kitware", email = "aiq-ta2@kitware.com" }]
 classifiers = [
   "Development Status :: 2 - Pre-Alpha",
   "Programming Language :: Python :: 3 :: Only",
@@ -31,6 +32,7 @@ inspect = [
   "inspect-ai==0.3.272",
 ]
 tests = [
+  "PyYAML>=6",
   "pytest>=8.1.1",
   "pytest-cov>=5",
   "xdoctest>=1.1.5",
@@ -46,7 +48,8 @@ aiq-magnet-evals = "magnet_evals.cli:main"
 aiq-evals = "magnet_evals.cli:main"
 
 [project.urls]
-Repository = "https://github.com/Erotemic/aiq-magnet-evals"
+Homepage = "https://github.com/AIQ-Kitware/aiq-magnet-evals"
+Repository = "https://github.com/AIQ-Kitware/aiq-magnet-evals"
 
 [tool.setuptools.packages.find]
 include = ["magnet_evals*"]
@@ -91,7 +94,7 @@ show_missing = true
 tags = ["github", "purepy"]
 mod_name = "magnet_evals"
 repo_name = "aiq-magnet-evals"
-url = "https://github.com/Erotemic/aiq-magnet-evals"
+url = "https://github.com/AIQ-Kitware/aiq-magnet-evals"
 pkg_name = "aiq-magnet-evals"
 typed = true
 os = ["linux"]
@@ -103,6 +106,12 @@ ci_pypy_versions = []
 use_setup_py = false
 use_pyproject_requirements = true
 linter = true
+enable_gpg = false
+ci_pypi_trusted_publishing = true
+deploy_pypi = true
+
+# Installed-distribution tests are engine-free; native engines run in checks.yml.
+test_command = 'python -m pytest --verbose --xdoctest --cov-config ../pyproject.toml --cov-report term --durations=100 --cov="$MOD_NAME" --ignore=../tests/native "$MOD_DPATH" ../tests'
 
 # Engine-native acceptance + conformance jobs (plan phase 8). Each runs a
 # dev/ci script so local runs match CI; see docs/release-gate.md.

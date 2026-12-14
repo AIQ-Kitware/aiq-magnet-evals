@@ -198,6 +198,7 @@ dependencies = [
 dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
     { name = "ruff" },
     { name = "xdoctest" },
 ]
@@ -210,6 +211,7 @@ inspect = [
 tests = [
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
     { name = "xdoctest" },
 ]
 
@@ -221,6 +223,7 @@ requires-dist = [
     { name = "kwconf", specifier = ">=0.12.0" },
     { name = "pytest", marker = "extra == 'tests'", specifier = ">=8.1.1" },
     { name = "pytest-cov", marker = "extra == 'tests'", specifier = ">=5" },
+    { name = "pyyaml", marker = "extra == 'tests'", specifier = ">=6" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9" },
     { name = "xdoctest", marker = "extra == 'tests'", specifier = ">=1.1.5" },
 ]
