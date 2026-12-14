@@ -46,7 +46,7 @@ jobs:
       shell: bash
       run: |-
         python -m pip install pip uv -U
-        python -m uv pip install setuptools>=77 wheel build twine
+        python -m uv pip install "setuptools>=77" wheel build twine
         python -m build --sdist --outdir wheelhouse
         python -m twine check ./wheelhouse/aiq_magnet_evals*.tar.gz
     - name: Show built files
@@ -83,7 +83,7 @@ jobs:
       shell: bash
       run: |-
         python -m pip install pip uv -U
-        python -m uv pip install setuptools>=77 wheel build twine
+        python -m uv pip install "setuptools>=77" wheel build twine
         python -m build --wheel --outdir wheelhouse
         python -m twine check ./wheelhouse/aiq_magnet_evals*.whl
     - name: Show built files
@@ -97,7 +97,7 @@ jobs:
   test_deploy:
     name: Deploy Test
     runs-on: ubuntu-latest
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_target == 'testpypi')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_target == 'testpypi'))
     needs:
     - build_purepy_wheels
     - build_sdist
@@ -357,11 +357,11 @@ jobs:
 # This release workflow file:
 #   .github/workflows/release.yml
 # Workflow page:
-#   https://github.com/AIQ-Kitware/aiq-evals/actions/workflows/release.yml
+#   https://github.com/AIQ-Kitware/aiq-magnet-evals/actions/workflows/release.yml
 # Workflow source:
-#   https://github.com/AIQ-Kitware/aiq-evals/blob/main/.github/workflows/release.yml
+#   https://github.com/AIQ-Kitware/aiq-magnet-evals/blob/main/.github/workflows/release.yml
 # GitHub environments:
-#   https://github.com/AIQ-Kitware/aiq-evals/settings/environments
+#   https://github.com/AIQ-Kitware/aiq-magnet-evals/settings/environments
 #
 # Official references:
 #   https://docs.pypi.org/trusted-publishers/
@@ -376,22 +376,23 @@ jobs:
 #        - testpypi
 #        - pypi
 #      URL:
-#        https://github.com/AIQ-Kitware/aiq-evals/settings/environments
+#        https://github.com/AIQ-Kitware/aiq-magnet-evals/settings/environments
 #
 #     Some xcookie setups will expect a setup like:
 #
 #        - testpypi:
 #            * environment name: testpypi
 #            * used automatically for default-branch packaging smoke tests
-#              and optionally for explicit workflow_dispatch probes
+#              and optionally for explicit workflow_dispatch probes on main
+#            * restrict deployments to the exact main branch
 #            * usually no manual approval is needed
 #            * this environment is never part of a live release push
 #
 #        - pypi:
 #            * environment name: pypi
 #            * use for real releases only
-#            * require manual approval / required reviewers
-#            * prevent self-review if your org supports it
+#            * optionally require manual approval / required reviewers
+#            * optionally prevent self-review if your org supports it
 #            * restrict deployments to the exact release branch
 #
 #        - do not put TWINE_* secrets in these environments when using
@@ -405,7 +406,7 @@ jobs:
 #
 #   2. In PyPI, add a trusted publisher for this project:
 #        owner: AIQ-Kitware
-#        repository: aiq-evals
+#        repository: aiq-magnet-evals
 #        workflow filename: release.yml
 #        environment: pypi
 #      Project publishing page:
@@ -419,7 +420,7 @@ jobs:
 #
 #   3. In TestPyPI, add a trusted publisher for this project:
 #        owner: AIQ-Kitware
-#        repository: aiq-evals
+#        repository: aiq-magnet-evals
 #        workflow filename: release.yml
 #        environment: testpypi
 #      Project publishing page:
