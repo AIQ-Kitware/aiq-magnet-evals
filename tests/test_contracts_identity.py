@@ -36,6 +36,43 @@ def test_request_roundtrip_and_strict_fields():
         EvaluationRequest.from_dict({**request.to_dict(), "wat": 1})
 
 
+def test_inspect_native_request_preserves_canonical_model_roles_and_generation():
+    request = make_request(
+        engine="inspect_ai",
+        models=(*make_request().models, ModelBinding("judge", "model-b", "mock")),
+        task_options={"split": "small"},
+    )
+    native = {
+        "engine": "inspect_ai",
+        "task_revision": "task-sha",
+        "data_revision": "data-sha",
+        "models": [model.to_dict() for model in request.models],
+        "inspect_config": {
+            "tasks": "tiny",
+            "task_args": {"split": "small"},
+            "model": "mock/model-a",
+            "model_roles": {"judge": "mock/model-b"},
+            "temperature": 0.0,
+        },
+    }
+    assert EvaluationRequest.from_dict(native) == request
+    native["inspect_config"]["model_roles"] = {"judge": "mock/other"}
+    with pytest.raises(RequestValidationError, match="conflicting Inspect model for role 'judge'"):
+        EvaluationRequest.from_dict(native)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [{"base_url": "http://user:fixture@example.test/v1"},
+     {"custom_headers": {"Authorization": "Bearer fixture"}}],
+)
+def test_inspect_native_configuration_rejects_credentials(args):
+    with pytest.raises(RequestValidationError, match="credential"):
+        EvaluationRequest.from_dict({"inspect_config": {
+            "tasks": "example", "model": "mock/local", "model_args": args,
+        }})
+
+
 def test_request_rejects_secrets_and_non_json_values(tmp_path):
     with pytest.raises(RequestValidationError, match="credential-bearing"):
         make_request(engine_options={"api_key": "nope"})

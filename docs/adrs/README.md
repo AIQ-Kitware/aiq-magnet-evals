@@ -66,7 +66,6 @@ explicit replacement ADR:
 - **Deferred**: intentionally unresolved until named evidence exists.
 - **Superseded**: retained for history; a newer ADR is authoritative.
 
-No public surface is frozen (ADR-0010). The `magnet_evals` exports, schemas,
-store layout, and CLI change when the MAGNET integration or native evidence
-shows they should; the first PyPI release records whatever is frozen then.
-Adapter internals and the worker protocol are never public API.
+Version 0.1.0 is published. Use its documented exports, schemas, store layout
+and CLI as the compatibility baseline. ADR-0010 records the policy before
+that release. Adapter internals and the worker protocol remain internal.
