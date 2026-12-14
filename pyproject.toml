@@ -100,6 +100,7 @@ show_missing = true
 tags = ["github", "purepy"]
 mod_name = "magnet_evals"
 repo_name = "aiq-magnet-evals"
+github_admin_repo = "AIQ-Kitware/aiq-magnet-evals"
 url = "https://github.com/AIQ-Kitware/aiq-magnet-evals"
 pkg_name = "aiq-magnet-evals"
 typed = true
@@ -118,6 +119,11 @@ deploy_pypi = true
 
 # Installed-distribution tests are engine-free; native engines run in checks.yml.
 test_command = 'python -m pytest --verbose --xdoctest --cov-config ../pyproject.toml --cov-report term --durations=100 --cov="$MOD_NAME" --ignore=../tests/native "$MOD_DPATH" ../tests'
+defaultbranch = "main"
+github_branch_protection_name = "protec-main-release"
+github_branch_protection_branches = ["main", "release"]
+github_branch_protection_rules = ["deletion", "non_fast_forward"]
+github_branch_protection_enforcement = "active"
 
 # Engine-native acceptance + conformance jobs (plan phase 8). Each runs a
 # dev/ci script so local runs match CI; see docs/release-gate.md.
