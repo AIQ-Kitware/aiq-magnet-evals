@@ -76,7 +76,7 @@ The node must not own native engine-specific execution logic.
 Use `engine` for `helm`, `olmo_eval`, or `inspect_ai`. Retain `backend` for the
 kwdagger/cmd_queue scheduler (`serial`, `tmux`, etc.).
 
-`magnet.backends.aiq_evals.EvaluationNode` renders `cli.run_node` and, for
+`magnet.backends.magnet_evals.EvaluationNode` renders `cli.run_node` and, for
 leased work, `cli.resolve_node`. Resolution and acquisition run only when the
 generated job executes, wrapped for its host or container environment.
 
@@ -189,7 +189,7 @@ release (aiq-magnet-evals ADR-0010).
 - [x] explicit downstream comparison node rather than assuming cross-engine
   scores are interchangeable.
 
-The recipes live in MAGNET's `magnet/examples/aiq_evals/`, ship as package data,
+The recipes live in MAGNET's `magnet/examples/magnet_evals/`, ship as package data,
 and use only the installed `magnet_evals.examples` tasks (E-M7).
 
 All should use a stable result node such as `evaluate` and expose

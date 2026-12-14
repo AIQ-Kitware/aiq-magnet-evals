@@ -23,7 +23,11 @@ def test_registered_task_in_owned_worker(tmp_path: Path) -> None:
     request = EvaluationRequest(
         engine="olmo_eval",
         task="aiq_p1_local",
-        models=(ModelBinding(role="primary", model="mock", provider="mock", revision="local-v1"),),
+        models=(
+            ModelBinding(
+                role="primary", model="mock", provider="mock", revision="local-v1"
+            ),
+        ),
         engine_options={
             "upstream_revision": "73ade80e24f796af55caeb8fd7b75a7f3fd607fd",
             "task_modules": ["tests.native.olmo_fixture"],
@@ -36,9 +40,10 @@ def test_registered_task_in_owned_worker(tmp_path: Path) -> None:
     assert bundle.result.status == "succeeded", bundle.result.diagnostics
     assert len(bundle.result.records) == 1
     assert bundle.result.records[0].coverage.status == "complete"
-    assert [(metric.metric, metric.scorer, metric.value) for metric in bundle.result.records[0].metrics] == [
-        ("contains_42", "substring_recall", 1.0)
-    ]
+    assert [
+        (metric.metric, metric.scorer, metric.value)
+        for metric in bundle.result.records[0].metrics
+    ] == [("contains_42", "substring_recall", 1.0)]
     assert bundle.result.samples
     native = tmp_path / "run" / "native"
     assert list(native.rglob("metrics.json"))
@@ -58,7 +63,11 @@ def test_cancel_terminates_native_worker_tree(tmp_path: Path) -> None:
         request = EvaluationRequest(
             engine="olmo_eval",
             task="aiq_p1_slow",
-            models=(ModelBinding(role="primary", model="mock", provider="mock", revision="local-v1"),),
+            models=(
+                ModelBinding(
+                    role="primary", model="mock", provider="mock", revision="local-v1"
+                ),
+            ),
             engine_options={
                 "upstream_revision": "73ade80e24f796af55caeb8fd7b75a7f3fd607fd",
                 "task_modules": ["tests.native.olmo_fixture"],
@@ -92,8 +101,12 @@ def test_cancel_terminates_native_worker_tree(tmp_path: Path) -> None:
                 break
             await asyncio.sleep(0.1)
         else:
-            pytest.fail(f"child process {child_pid} remained running after cancellation")
-        assert (tmp_path / "cancelled" / "ATTEMPT_TERMINAL").read_text().strip() == "cancelled"
+            pytest.fail(
+                f"child process {child_pid} remained running after cancellation"
+            )
+        assert (
+            tmp_path / "cancelled" / "ATTEMPT_TERMINAL"
+        ).read_text().strip() == "cancelled"
         assert not (tmp_path / "cancelled" / "RUN_COMPLETE").exists()
 
     asyncio.run(exercise())
@@ -113,13 +126,15 @@ def _tool_request(
     return EvaluationRequest(
         engine="olmo_eval",
         task="aiq_p1_tool",
-        models=(ModelBinding(
-            role="primary",
-            model="gpt-4o-mini",
-            provider="litellm",
-            revision="local-script-v1",
-            provider_options={"base_url": f"http://127.0.0.1:{port}/v1"},
-        ),),
+        models=(
+            ModelBinding(
+                role="primary",
+                model="gpt-4o-mini",
+                provider="litellm",
+                revision="local-script-v1",
+                provider_options={"base_url": f"http://127.0.0.1:{port}/v1"},
+            ),
+        ),
         engine_options={
             "upstream_revision": "73ade80e24f796af55caeb8fd7b75a7f3fd607fd",
             "task_modules": ["tests.native.olmo_fixture"],
@@ -162,7 +177,10 @@ def test_native_agent_invokes_registered_tool(tmp_path: Path) -> None:
         ExecutionContext(output_dir=tmp_path / "tool-import"),
     )
     assert imported.result.status == "succeeded"
-    assert imported.result.samples[0].trajectory["turns"][1]["tool_results"][0]["content"] == "4"
+    assert (
+        imported.result.samples[0].trajectory["turns"][1]["tool_results"][0]["content"]
+        == "4"
+    )
 
 
 def test_hard_failure_retains_diagnostics(tmp_path: Path) -> None:
@@ -199,7 +217,11 @@ def test_native_multi_task_suite(tmp_path: Path) -> None:
     request = EvaluationRequest(
         engine="olmo_eval",
         task="aiq_p1_multi",
-        models=(ModelBinding(role="primary", model="mock", provider="mock", revision="local-v1"),),
+        models=(
+            ModelBinding(
+                role="primary", model="mock", provider="mock", revision="local-v1"
+            ),
+        ),
         engine_options={
             "upstream_revision": "73ade80e24f796af55caeb8fd7b75a7f3fd607fd",
             "task_modules": ["tests.native.olmo_fixture"],
@@ -210,7 +232,10 @@ def test_native_multi_task_suite(tmp_path: Path) -> None:
         ExecutionContext(output_dir=tmp_path / "multi", worker_python=sys.executable),
     )
     assert bundle.result.status == "succeeded", bundle.result.diagnostics
-    assert {record.task for record in bundle.result.records} == {"aiq_p1_local", "aiq_p1_local_alt"}
+    assert {record.task for record in bundle.result.records} == {
+        "aiq_p1_local",
+        "aiq_p1_local_alt",
+    }
     assert all(record.coverage.status == "complete" for record in bundle.result.records)
     imported = import_evaluation(
         request,
@@ -220,11 +245,16 @@ def test_native_multi_task_suite(tmp_path: Path) -> None:
     assert len(imported.result.records) == 2
     # Task names prefix each other; samples must not fall back to file stems.
     for result in (bundle.result, imported.result):
-        assert {sample.task for sample in result.samples} == {"aiq_p1_local", "aiq_p1_local_alt"}
+        assert {sample.task for sample in result.samples} == {
+            "aiq_p1_local",
+            "aiq_p1_local_alt",
+        }
 
 
 # The deliberately failing sync runner.run() leaves its run_async() coroutine unawaited.
-@pytest.mark.filterwarnings("ignore:coroutine 'AsyncEvalRunner.run_async' was never awaited")
+@pytest.mark.filterwarnings(
+    "ignore:coroutine 'AsyncEvalRunner.run_async' was never awaited"
+)
 def test_active_event_loop_boundary(tmp_path: Path) -> None:
     # P1-06: AsyncEvalRunner.run() is asyncio.run(run_async()) at the pin and
     # fails inside an active loop; the adapter awaits run_async() instead, and
@@ -237,7 +267,11 @@ def test_active_event_loop_boundary(tmp_path: Path) -> None:
     request = EvaluationRequest(
         engine="olmo_eval",
         task="aiq_p1_local",
-        models=(ModelBinding(role="primary", model="mock", provider="mock", revision="local-v1"),),
+        models=(
+            ModelBinding(
+                role="primary", model="mock", provider="mock", revision="local-v1"
+            ),
+        ),
         engine_options={
             "upstream_revision": "73ade80e24f796af55caeb8fd7b75a7f3fd607fd",
             "task_modules": ["tests.native.olmo_fixture"],
@@ -251,25 +285,31 @@ def test_active_event_loop_boundary(tmp_path: Path) -> None:
 
     async def exercise() -> None:
         runner = runner_cls(
-            harness_config=harness_cls.from_dict(dict(resolved.native_config["harness_config"])),
+            harness_config=harness_cls.from_dict(
+                dict(resolved.native_config["harness_config"])
+            ),
             task_specs=list(resolved.native_config["task_specs"]),
             output_dir=str(tmp_path / "raw"),
         )
-        with pytest.raises(RuntimeError, match="cannot be called from a running event loop"):
+        with pytest.raises(
+            RuntimeError, match="cannot be called from a running event loop"
+        ):
             runner.run()
         with pytest.raises(ActiveEventLoopError):
             run_evaluation(request, ExecutionContext(output_dir=tmp_path / "facade"))
-        direct = await backend.execute(resolved, ExecutionContext(output_dir=tmp_path / "direct"))
+        direct = await backend.execute(
+            resolved, ExecutionContext(output_dir=tmp_path / "direct")
+        )
         assert direct.status == "succeeded", direct.diagnostics
         bundle = await run_evaluation_async(
-            request, ExecutionContext(output_dir=tmp_path / "worker", worker_python=sys.executable)
+            request,
+            ExecutionContext(
+                output_dir=tmp_path / "worker", worker_python=sys.executable
+            ),
         )
         assert bundle.result.status == "succeeded"
 
     asyncio.run(exercise())
-
-
-
 
 
 def test_max_turns_limit_changes_native_trajectory(tmp_path: Path) -> None:
@@ -281,11 +321,17 @@ def test_max_turns_limit_changes_native_trajectory(tmp_path: Path) -> None:
     with _chat_server() as port:
         unlimited = _tool_request(port)
         limited = _tool_request(port, max_turns=1)
-        assert resolve_evaluation(unlimited).identity.digest != resolve_evaluation(limited).identity.digest
+        assert (
+            resolve_evaluation(unlimited).identity.digest
+            != resolve_evaluation(limited).identity.digest
+        )
         bundle = run_evaluation(
             limited,
-            ExecutionContext(output_dir=tmp_path / "turns", worker_python=sys.executable,
-                             env={"OPENAI_API_KEY": "local-fixture"}),
+            ExecutionContext(
+                output_dir=tmp_path / "turns",
+                worker_python=sys.executable,
+                env={"OPENAI_API_KEY": "local-fixture"},
+            ),
         )
     assert bundle.result.status == "succeeded", bundle.result.diagnostics
     roles = [turn["role"] for turn in bundle.result.samples[0].trajectory["turns"]]
@@ -301,8 +347,11 @@ def test_crashing_tool_is_reported_to_the_model(tmp_path: Path) -> None:
     with _chat_server("crash") as port:
         bundle = run_evaluation(
             _tool_request(port, tool="crash"),
-            ExecutionContext(output_dir=tmp_path / "crash", worker_python=sys.executable,
-                             env={"OPENAI_API_KEY": "local-fixture"}),
+            ExecutionContext(
+                output_dir=tmp_path / "crash",
+                worker_python=sys.executable,
+                env={"OPENAI_API_KEY": "local-fixture"},
+            ),
         )
     turns = bundle.result.samples[0].trajectory["turns"]
     results = [result for turn in turns for result in turn.get("tool_results") or []]
@@ -322,7 +371,8 @@ def test_leased_endpoint_override_reaches_the_provider(tmp_path: Path) -> None:
         bundle = run_evaluation(
             request,
             ExecutionContext(
-                output_dir=tmp_path / "run", worker_python=sys.executable,
+                output_dir=tmp_path / "run",
+                worker_python=sys.executable,
                 env={"OPENAI_API_KEY": "local-fixture"},
                 model_endpoints={"primary": f"http://127.0.0.1:{port}/v1"},
             ),

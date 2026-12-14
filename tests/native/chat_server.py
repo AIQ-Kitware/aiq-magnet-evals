@@ -4,6 +4,7 @@ Engine-free, so OLMo (LiteLLM/OpenAI Agents) and Inspect (OpenAI provider) can
 both exercise a real HTTP endpoint without external services or credentials.
 The first request asks for ``tool_name``; after a tool result it answers "4".
 """
+
 import contextlib
 import json
 import threading
@@ -32,24 +33,37 @@ class DeterministicChatHandler(BaseHTTPRequestHandler):
             message = {
                 "role": "assistant",
                 "content": None,
-                "tool_calls": [{
-                    "id": "call_p1",
-                    "type": "function",
-                    "function": {"name": type(self).tool_name, "arguments": '{"value":2}'},
-                }],
+                "tool_calls": [
+                    {
+                        "id": "call_p1",
+                        "type": "function",
+                        "function": {
+                            "name": type(self).tool_name,
+                            "arguments": '{"value":2}',
+                        },
+                    }
+                ],
             }
             finish_reason = "tool_calls"
         else:
             message = {"role": "assistant", "content": "4"}
             finish_reason = "stop"
-        body = json.dumps({
-            "id": f"chatcmpl-p1-{self.calls}",
-            "object": "chat.completion",
-            "created": int(time.time()),
-            "model": request["model"],
-            "choices": [{"index": 0, "message": message, "finish_reason": finish_reason}],
-            "usage": {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7},
-        }).encode()
+        body = json.dumps(
+            {
+                "id": f"chatcmpl-p1-{self.calls}",
+                "object": "chat.completion",
+                "created": int(time.time()),
+                "model": request["model"],
+                "choices": [
+                    {"index": 0, "message": message, "finish_reason": finish_reason}
+                ],
+                "usage": {
+                    "prompt_tokens": 5,
+                    "completion_tokens": 2,
+                    "total_tokens": 7,
+                },
+            }
+        ).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -86,7 +100,9 @@ class ChatServerCLI:
         import kwconf
 
         class Config(kwconf.Config):
-            port_file = kwconf.Value(None, required=True, parser=str, help="Write the bound port here.")
+            port_file = kwconf.Value(
+                None, required=True, parser=str, help="Write the bound port here."
+            )
 
         args = Config.cli(argv=argv, strict=True, special_options=False)
         with chat_server() as port:

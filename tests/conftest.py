@@ -10,6 +10,7 @@
   each test gets this treatment at most once per session: repeated external
   failure is a real failure.
 """
+
 from __future__ import annotations
 
 import socket
@@ -17,14 +18,14 @@ from pathlib import Path
 
 import pytest
 
-QUARANTINE_FILE = Path(__file__).with_name('quarantine.txt')
+QUARANTINE_FILE = Path(__file__).with_name("quarantine.txt")
 # Captures include upstream/sandbox test source. Read it as evidence; never
 # collect or execute those files in the host's pytest process.
-collect_ignore = ['fixtures', 'native/harbor_tasks']
+collect_ignore = ["fixtures", "native/harbor_tasks"]
 RELEASE_GATE_MODULES = {
-    'test_conformance.py',
-    'test_native_fixture_regression.py',
-    'test_schema_compat.py',
+    "test_conformance.py",
+    "test_native_fixture_regression.py",
+    "test_schema_compat.py",
 }
 _NETWORK_ERRORS = (ConnectionError, TimeoutError, socket.gaierror, socket.timeout)
 _EXTERNAL_SKIPS: set[str] = set()
@@ -34,9 +35,9 @@ def _quarantined() -> set[str]:
     if not QUARANTINE_FILE.is_file():
         return set()
     return {
-        line.split('#', 1)[0].strip()
+        line.split("#", 1)[0].strip()
         for line in QUARANTINE_FILE.read_text().splitlines()
-        if line.split('#', 1)[0].strip()
+        if line.split("#", 1)[0].strip()
     }
 
 
@@ -44,17 +45,21 @@ def pytest_collection_modifyitems(config, items):
     quarantined = _quarantined()
     for item in items:
         path = Path(str(item.fspath))
-        if 'native' in path.parts:
+        if "native" in path.parts:
             item.add_marker(pytest.mark.native)
         if path.name in RELEASE_GATE_MODULES:
             item.add_marker(pytest.mark.release_gate)
     for item in items:
-        if item.nodeid.split('[')[0] in quarantined or item.nodeid in quarantined:
-            if item.get_closest_marker('release_gate'):
+        if item.nodeid.split("[")[0] in quarantined or item.nodeid in quarantined:
+            if item.get_closest_marker("release_gate"):
                 raise pytest.UsageError(
-                    f'{item.nodeid} is a release_gate test and cannot be quarantined'
+                    f"{item.nodeid} is a release_gate test and cannot be quarantined"
                 )
-            item.add_marker(pytest.mark.xfail(reason='quarantined (tests/quarantine.txt)', strict=False))
+            item.add_marker(
+                pytest.mark.xfail(
+                    reason="quarantined (tests/quarantine.txt)", strict=False
+                )
+            )
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -62,14 +67,18 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
     if (
-        report.when == 'call'
+        report.when == "call"
         and report.failed
-        and item.get_closest_marker('external')
-        and not item.get_closest_marker('release_gate')
+        and item.get_closest_marker("external")
+        and not item.get_closest_marker("release_gate")
         and call.excinfo is not None
         and call.excinfo.errisinstance(_NETWORK_ERRORS)
         and item.nodeid not in _EXTERNAL_SKIPS
     ):
         _EXTERNAL_SKIPS.add(item.nodeid)
-        report.outcome = 'skipped'
-        report.longrepr = (str(item.fspath), item.location[1], f'external-unavailable: {call.excinfo.exconly()}')
+        report.outcome = "skipped"
+        report.longrepr = (
+            str(item.fspath),
+            item.location[1],
+            f"external-unavailable: {call.excinfo.exconly()}",
+        )

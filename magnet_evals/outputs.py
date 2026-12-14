@@ -1,7 +1,9 @@
 """Dependency-light public result readers."""
+
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Iterator
 
 from magnet_evals.artifacts import RunBundle
 from magnet_evals.contracts import (
@@ -13,11 +15,19 @@ from magnet_evals.contracts import (
 
 
 def load_run(path: str | Path, *, verify_checksums: bool = True) -> RunBundle:
-    """Load a published run without importing any native evaluation engine."""
+    """Load a published run without importing any native evaluation engine.
+
+    Args:
+        path: Directory containing the published bundle.
+        verify_checksums: Whether to verify its files against the manifest.
+
+    Returns:
+        The loaded run, including its manifest, resolved request, and normalized result.
+    """
     return RunBundle.load(path, verify_checksums=verify_checksums)
 
 
-def iter_metrics(run: RunBundle):
+def iter_metrics(run: RunBundle) -> Iterator[MetricRecord]:
     for record in run.result.records:
         yield from record.metrics
 
@@ -64,25 +74,30 @@ def sample_records(run: RunBundle) -> tuple[SampleRecord, ...]:
 def native_artifacts(run: RunBundle) -> tuple[ArtifactReference, ...]:
     return tuple(
         ArtifactReference.from_dict(row)
-        for row in run.manifest.get('native_artifacts', [])
+        for row in run.manifest.get("native_artifacts", [])
     )
 
 
 def normalized_artifact_identity(run: RunBundle) -> str:
-    value = run.manifest.get('normalized_artifact_identity')
+    value = run.manifest.get("normalized_artifact_identity")
     if not isinstance(value, str):
-        raise ValueError('run manifest has no normalized artifact identity')
+        raise ValueError("run manifest has no normalized artifact identity")
     return value
 
 
 def trajectory_detail(sample: SampleRecord) -> dict:
-    """What an adapter kept of a native trajectory, and which native fields it left out.
+    """Describe how the adapter represented a sample's trajectory.
 
-    Returns ``{'source': ..., 'omitted_native_fields': [...]}``; the native
-    artifacts in the bundle remain the complete record. Samples normalized
-    before this metadata existed report ``source=None`` and unknown omissions.
+    The native artifacts in the bundle hold the complete trajectory.
+
+    Args:
+        sample: Normalized sample whose trajectory metadata to read.
+
+    Returns:
+        The ``source`` and ``omitted_native_fields`` metadata. Samples without
+        recorded detail report ``None`` for both.
     """
-    detail = sample.native.get('trajectory_detail')
+    detail = sample.native.get("trajectory_detail")
     if isinstance(detail, dict):
         return dict(detail)
-    return {'source': None, 'omitted_native_fields': None}
+    return {"source": None, "omitted_native_fields": None}

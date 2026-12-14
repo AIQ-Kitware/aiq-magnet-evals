@@ -4,6 +4,7 @@ No arbitrary URL forwarding, published container ports, or host networking.
 The host hop binds to the Docker bridge gateway and forwards to loopback;
 the task can only allowlist the separate container relay's address.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -11,15 +12,18 @@ import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Generator, Sequence
 
 
 @contextlib.contextmanager
-def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600):
+def relay(
+    upstream: str, bind: str, port: int = 0, *, timeout: int = 600
+) -> Generator[int, None, None]:
     upstream = upstream.rstrip("/")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     class Handler(BaseHTTPRequestHandler):
-        def forward(self):
+        def forward(self) -> None:
             if not self.path.startswith("/") or self.path.startswith("//"):
                 self.send_error(400)
                 return
@@ -28,11 +32,17 @@ def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600):
             except ValueError:
                 self.send_error(400, "invalid content length")
                 return
-            if size < 0 or size > 32 * 1024 * 1024 or self.headers.get("Transfer-Encoding"):
+            if (
+                size < 0
+                or size > 32 * 1024 * 1024
+                or self.headers.get("Transfer-Encoding")
+            ):
                 self.send_error(400, "unsupported request framing or size")
                 return
             body = self.rfile.read(size) if size else None
-            request = urllib.request.Request(upstream + self.path, data=body, method=self.command)
+            request = urllib.request.Request(
+                upstream + self.path, data=body, method=self.command
+            )
             for key in ("Content-Type", "Authorization"):
                 if key in self.headers:
                     request.add_header(key, self.headers[key])
@@ -49,7 +59,10 @@ def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600):
                     self.send_error(502, "invalid upstream status")
                     return
                 self.send_response(status)
-                self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                self.send_header(
+                    "Content-Type",
+                    response.headers.get("Content-Type", "application/json"),
+                )
                 for key in ("Content-Length", "Content-Encoding"):
                     if key in response.headers:
                         self.send_header(key, response.headers[key])
@@ -70,7 +83,7 @@ def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600):
         do_GET = forward
         do_POST = forward
 
-        def log_message(self, format, *args):
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
     server = ThreadingHTTPServer((bind, port), Handler)
@@ -85,13 +98,13 @@ def relay(upstream: str, bind: str, port: int = 0, *, timeout: int = 600):
         thread.join()
 
 
-def main(argv=True):
+def main(argv: Sequence[str] | str | bool | None = True) -> int:
     import kwconf
 
     class Config(kwconf.Config):
-        upstream = kwconf.Value(None, type=str, required=True)
-        bind = kwconf.Value("0.0.0.0")
-        port = kwconf.Value(8080, type=int)
+        upstream: str = kwconf.Value(required=True, parser=str)
+        bind: str = kwconf.Value("0.0.0.0", parser=str)
+        port: int = kwconf.Value(8080, type=int)
 
     args = Config.cli(argv=argv, strict=True, special_options=False)
     upstream = args.upstream

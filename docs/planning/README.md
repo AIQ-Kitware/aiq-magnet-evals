@@ -4,7 +4,7 @@ For architecture review, start with `../adrs/README.md`. The ADRs are the
 reviewer-facing target contract; the files here track implementation sequence,
 evidence, and open gates.
 
-- `architecture.md` - explanatory package boundary, identities, and execution/evidence split.
+- [Architecture overview](architecture.md) - current request lifecycle and code map.
 - `aiq-evals-plan.md` - implementation work owned by this repository.
 - `aiq-magnet-integration-plan.md` - integration work intentionally owned by MAGNET.
 - `swe-bench-harbor-roadmap.md` - roadmap for Harbor, SWE-bench Verified/Pro V2, local-model provenance, and quantization campaigns.

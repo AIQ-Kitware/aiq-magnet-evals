@@ -40,7 +40,9 @@ def _run_spec(name, scenario):
         name=name,
         scenario_spec=ScenarioSpec(class_name=f"{__name__}.{scenario.__name__}"),
         adapter_spec=get_multiple_choice_joint_adapter_spec(
-            instructions="Answer with a single letter.", input_noun="Question", output_noun="Answer"
+            instructions="Answer with a single letter.",
+            input_noun="Question",
+            output_noun="Answer",
         ),
         metric_specs=get_exact_match_metric_specs(),
         groups=[name],

@@ -42,7 +42,10 @@ def double():
         """Double an integer value.
 
         Args:
-            value: Integer to double.
+            value: Input to double as part of the scripted tool exchange.
+
+        Returns:
+            The doubled value as tool output.
         """
         return str(value * 2)
 
@@ -63,18 +66,6 @@ def tool_task():
     return Task(
         dataset=[Sample(input="Use double on two.", target="4")],
         solver=[use_tools(double()), generate()],
-        scorer=match(),
-    )
-
-
-@task
-def proxy_context_task():
-    """Exercise the upstream ReAct context-stop path before ordinary scoring."""
-    from inspect_ai.agent import react
-
-    return Task(
-        dataset=[Sample(input="Use double on two.", target="4")],
-        solver=react(tools=[double()]),
         scorer=match(),
     )
 

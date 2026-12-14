@@ -11,20 +11,11 @@ Conflating those cases creates false successes and makes later auditing harder.
 
 ## Decision
 
-An `aiq-magnet-evals` run bundle records execution facts, native artifacts, normalized
-views, lineage, and integrity metadata. Its target shape is approximately:
-
-```text
-resolved_request.json
-run_manifest.json
-attempt.json
-native/
-normalized/
-RUN_COMPLETE          # terminal successful publication marker, if used
-```
-
-Exact filenames remain a versioned implementation detail until a PyPI release
-freezes them (ADR-0010), but the semantic separation is mandatory.
+An `aiq-magnet-evals` run bundle records execution facts, native artifacts,
+normalized views, lineage, and integrity metadata. The
+[bundle reference](../api.md#run-bundle-manifest-schema-1) lists the current
+filenames and terminal markers. The semantic separation applies across
+schema revisions.
 
 Track at least these concepts independently:
 

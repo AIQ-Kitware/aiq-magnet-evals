@@ -7,4 +7,4 @@ from magnet_evals.backends.registry import (
     registrations,
 )
 
-__all__ = ['BackendRegistration', 'get_backend', 'register_backend', 'registrations']
+__all__ = ["BackendRegistration", "get_backend", "register_backend", "registrations"]

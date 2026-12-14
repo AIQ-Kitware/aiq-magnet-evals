@@ -25,7 +25,7 @@ A review of ADR-0011 found two problems with native imports:
 ## Decision
 
 - **An import never becomes the canonical run.** It is published only in
-  its content-keyed import slot (`imports/<digest>/<native identity>/`) and
+  its content-keyed import slot (`imports/<dd>/<digest>/<native identity>/`) and
   reused only by an import of the same content for the same measurement. A
   plain execute-or-reuse `ensure` returns only executed results. If a future
   adapter can positively attest that native artifacts establish the full

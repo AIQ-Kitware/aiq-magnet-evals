@@ -55,7 +55,12 @@ class ToolTask(LocalTask):
     def format_request(self, instance):
         return LMRequest(
             request_type=RequestType.CHAT,
-            messages=({"role": "user", "content": "Use double on two. Return only the result."},),
+            messages=(
+                {
+                    "role": "user",
+                    "content": "Use double on two. Return only the result.",
+                },
+            ),
         )
 
 

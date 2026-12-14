@@ -2,9 +2,9 @@
 
 > **Current status: Phase 1 CLOSED (2026-09-29).** Every P1 task is done; the
 > MAGNET cardinality spike moved to integration gate M6. For the closure table,
-> read "follow-up 3" → "P1-10: Phase 1 closed" below. For the per-task summary,
-> run `aiq-evals phase1-status`. The "Repository bootstrap evidence" and "Runtime
-> items" sections are the original pre-campaign snapshot. Their `Status:` lines
+> read "follow-up 3" → "P1-10: Phase 1 closed" below. The sections
+> "Repository bootstrap evidence" and "Runtime items" contain the original
+> pre-campaign snapshot. Their `Status:` lines
 > are marked *(bootstrap snapshot, superseded)* and are kept for history only.
 > Records are append-only and read in date order.
 
@@ -45,8 +45,8 @@ Status *(bootstrap snapshot, superseded)*: COMPLETE for repository scaffolding.
 Evidence:
 
 - this file defines the canonical record and required fields;
-- `aiq_evals.phase1.PHASE1_TASKS` exposes the checklist programmatically;
-- `aiq-evals phase1-status` reports the repository snapshot.
+- the bootstrap package exposed its checklist through
+  `aiq_evals.phase1.PHASE1_TASKS` and `aiq-evals phase1-status`.
 
 No native engine behavior is implied by this completion.
 
@@ -58,11 +58,12 @@ Implemented evidence tooling:
 
 - `aiq-evals phase1-probe` captures Python/host and installed-engine facts;
 - repeated `--checkout ENGINE=PATH` captures exact git HEAD, tracked cleanliness,
-  origin URL, `requires-python`, and `uv.lock` presence;
-- `aiq_evals.probes.isolated.build_locked_uv_command` constructs locked upstream
-  `uv run` commands without adding engine dependencies to core;
-- `validate_git_revision` rejects mutable branch/tag names when an immutable
-  source revision is required.
+  origin URL, `requires-python`, and `uv.lock` presence.
+
+The bootstrap Python helpers for constructing locked worker commands and
+checking revision syntax have been retired. The
+[OLMo native CI script](../../dev/ci/native_olmo.sh) sets up the pinned checkout,
+and the adapter verifies its revision during native resolution.
 
 Candidate/history facts currently known from supplied source material:
 

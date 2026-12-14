@@ -8,10 +8,10 @@ from typing import Any
 
 
 class ProbeStatus(str, Enum):
-    PASS = 'pass'
-    FAIL = 'fail'
-    BLOCKED = 'blocked'
-    INFO = 'info'
+    PASS = "pass"
+    FAIL = "fail"
+    BLOCKED = "blocked"
+    INFO = "info"
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,7 @@ class ProbeRecord:
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
-        data['status'] = self.status.value
+        data["status"] = self.status.value
         return data
 
 
@@ -40,14 +40,14 @@ class ProbeReport:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            'schema_version': self.schema_version,
-            'generated_at': self.generated_at,
-            'host': self.host,
-            'records': [record.to_dict() for record in self.records],
+            "schema_version": self.schema_version,
+            "generated_at": self.generated_at,
+            "host": self.host,
+            "records": [record.to_dict() for record in self.records],
         }
 
     def write_json(self, path: str | Path) -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_dict(), indent=2, sort_keys=True) + '\n')
+        path.write_text(json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n")
         return path

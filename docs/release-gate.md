@@ -50,8 +50,8 @@ publisher form. No Twine token or GPG signing secret is required.
 Pushing to `main` builds and publishes to TestPyPI; the `release.yml` workflow
 can also be dispatched manually with `build-only` or `testpypi` selected.
 After the required checks above are satisfied on the intended release commit,
-promote it with `git push origin main:release` (assuming `origin` is the
-organization repository and local `main` is the validated commit). Production
+promote it to the organization repository with `git push aiq <validated-commit>:release`
+(assuming `aiq` points to `AIQ-Kitware/aiq-magnet-evals`). Production
 publishing and GitHub release/tag creation then run from the `release` branch.
 Do not push a tag as the release trigger. Confirm the resulting package and add
 the appropriate PyPI co-owners after the first publication.

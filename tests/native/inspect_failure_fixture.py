@@ -45,4 +45,8 @@ def run_error_task():
 
 @task
 def slow_task():
-    return Task(dataset=[Sample(id=1, input="slow", target="4")], solver=generate(), scorer=match())
+    return Task(
+        dataset=[Sample(id=1, input="slow", target="4")],
+        solver=generate(),
+        scorer=match(),
+    )

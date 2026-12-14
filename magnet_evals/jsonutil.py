@@ -1,4 +1,5 @@
 """Small JSON/canonicalization helpers used by public contracts."""
+
 from __future__ import annotations
 
 import hashlib
@@ -12,72 +13,97 @@ from typing import Any
 from magnet_evals.errors import RequestValidationError
 
 JSONScalar = None | bool | int | float | str
-JSONValue = JSONScalar | list['JSONValue'] | dict[str, 'JSONValue']
+JSONValue = JSONScalar | list["JSONValue"] | dict[str, "JSONValue"]
 
 _SECRET_FRAGMENTS = (
-    'api_key',
-    'apikey',
-    'password',
-    'passwd',
-    'secret',
-    'credential',
-    'access_token',
-    'auth_token',
+    "api_key",
+    "apikey",
+    "password",
+    "passwd",
+    "secret",
+    "credential",
+    "access_token",
+    "auth_token",
 )
 
 # These fields contain *names* of environment variables, not credential values.
-SECRET_NAME_FIELDS = {'required_secrets'}
+SECRET_NAME_FIELDS = {"required_secrets"}
 
 
-def normalize_json(value: Any, *, path: str = '$') -> JSONValue:
+def normalize_json(value: Any, *, path: str = "$") -> JSONValue:
     """Return a strict JSON value with deterministic mapping keys.
 
     Tuples are accepted as input convenience and normalized to lists. Paths and
     arbitrary Python objects are rejected so request identity never depends on
     ``repr`` or object identity.
+
+    Args:
+        value: Data to normalize before persistence or hashing.
+        path: Starting location used in validation errors.
+
+    Returns:
+        Normalized data with sorted mapping keys and lists in place of tuples.
     """
     if value is None or isinstance(value, (bool, int, str)):
         return value
     if isinstance(value, float):
         if not math.isfinite(value):
-            raise RequestValidationError(f'{path} contains non-finite float {value!r}')
+            raise RequestValidationError(f"{path} contains non-finite float {value!r}")
         return value
     if isinstance(value, Path):
         raise RequestValidationError(
-            f'{path} contains Path {value!r}; use an immutable string reference instead'
+            f"{path} contains Path {value!r}; use an immutable string reference instead"
         )
     if isinstance(value, Mapping):
         out: dict[str, JSONValue] = {}
         for key in sorted(value):
             if not isinstance(key, str):
-                raise RequestValidationError(f'{path} has non-string key {key!r}')
-            out[key] = normalize_json(value[key], path=f'{path}.{key}')
+                raise RequestValidationError(f"{path} has non-string key {key!r}")
+            out[key] = normalize_json(value[key], path=f"{path}.{key}")
         return out
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
-        return [normalize_json(item, path=f'{path}[{idx}]') for idx, item in enumerate(value)]
+        return [
+            normalize_json(item, path=f"{path}[{idx}]")
+            for idx, item in enumerate(value)
+        ]
     raise RequestValidationError(
-        f'{path} contains non-JSON value of type {type(value).__name__}'
+        f"{path} contains non-JSON value of type {type(value).__name__}"
     )
 
 
-def normalize_json_object(value: Any, *, path: str = '$') -> dict[str, JSONValue]:
-    """:func:`normalize_json` for values that must be JSON objects."""
+def normalize_json_object(value: Any, *, path: str = "$") -> dict[str, JSONValue]:
+    """:func:`normalize_json` for values that must be JSON objects.
+
+    Args:
+        value: Data expected to normalize to a JSON object.
+        path: Starting location used in validation errors.
+
+    Returns:
+        The normalized object with deterministic key order.
+    """
     result = normalize_json(value, path=path)
     if not isinstance(result, dict):
-        raise TypeError(f'{path} must be a JSON object, got {type(result).__name__}')
+        raise TypeError(f"{path} must be a JSON object, got {type(result).__name__}")
     return result
 
 
 def canonical_json_bytes(value: Any) -> bytes:
-    """Serialize a JSON value in the canonical form used for identities."""
+    """Serialize a JSON value in the canonical form used for identities.
+
+    Args:
+        value: Data to normalize and serialize.
+
+    Returns:
+        Compact UTF-8 JSON suitable for hashing.
+    """
     normalized = normalize_json(value)
     return json.dumps(
         normalized,
         sort_keys=True,
-        separators=(',', ':'),
+        separators=(",", ":"),
         ensure_ascii=False,
         allow_nan=False,
-    ).encode('utf8')
+    ).encode("utf8")
 
 
 def sha256_json(value: Any) -> str:
@@ -86,7 +112,7 @@ def sha256_json(value: Any) -> str:
 
 def sha256_file(path: str | Path, *, chunk_size: int = 1024 * 1024) -> str:
     hasher = hashlib.sha256()
-    with Path(path).open('rb') as file:
+    with Path(path).open("rb") as file:
         while True:
             chunk = file.read(chunk_size)
             if not chunk:
@@ -95,49 +121,82 @@ def sha256_file(path: str | Path, *, chunk_size: int = 1024 * 1024) -> str:
     return hasher.hexdigest()
 
 
-def find_secret_paths(value: Any, *, path: str = '$') -> list[str]:
+def find_secret_paths(value: Any, *, path: str = "$") -> list[str]:
     """Find keys that look credential-bearing.
 
     Evaluation requests are persisted and hashed, so secrets belong in
     :class:`ExecutionContext.env`, never in request/native option dictionaries.
+
+    Args:
+        value: Request or native option data to inspect recursively.
+        path: Starting location for any reported keys.
+
+    Returns:
+        Locations of fields whose names suggest they contain credential values.
     """
     found: list[str] = []
     if isinstance(value, Mapping):
         for key, item in value.items():
-            key_text = str(key).lower().replace('-', '_')
-            child = f'{path}.{key}'
+            key_text = str(key).lower().replace("-", "_")
+            child = f"{path}.{key}"
             if key_text not in SECRET_NAME_FIELDS:
                 if any(fragment in key_text for fragment in _SECRET_FRAGMENTS):
                     found.append(child)
                 found.extend(find_secret_paths(item, path=child))
     elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         for idx, item in enumerate(value):
-            found.extend(find_secret_paths(item, path=f'{path}[{idx}]'))
+            found.extend(find_secret_paths(item, path=f"{path}[{idx}]"))
     return found
 
 
 def omitted_fields(native: Mapping[str, Any], retained: set[str]) -> list[str]:
-    """Names of non-empty native fields a normalizer did not carry over."""
+    """Names of non-empty native fields a normalizer did not carry over.
+
+    Args:
+        native: Source fields available to the normalizer.
+        retained: Field names that the normalizer carried into its output.
+
+    Returns:
+        Sorted names of populated fields excluded from the normalized record.
+    """
     return sorted(
-        str(key) for key, value in native.items()
-        if str(key) not in retained and value not in (None, '', [], {}, ())
+        str(key)
+        for key, value in native.items()
+        if str(key) not in retained and value not in (None, "", [], {}, ())
     )
 
 
 def check_secret_name_list(value: Any, *, label: str) -> None:
-    """``required_secrets`` must be a list of environment-variable names."""
+    """``required_secrets`` must be a list of environment-variable names.
+
+    Args:
+        value: Credential declaration to validate.
+        label: Name used to locate the declaration in a validation error.
+    """
     if not isinstance(value, list) or any(
-        not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name) for name in value
+        not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)
+        for name in value
     ):
-        raise ValueError(f'{label} must be a list of environment variable names')
+        raise ValueError(f"{label} must be a list of environment variable names")
 
 
 def required_secret_names(value: Any) -> list[str]:
-    """Collect environment-variable names listed under any ``required_secrets`` key."""
+    """Collect environment-variable names listed under any ``required_secrets`` key.
+
+    Args:
+        value: Request data to search for credential declarations.
+
+    Returns:
+        Distinct credential names in sorted order.
+    """
     names: list[str] = []
     if isinstance(value, Mapping):
         for key, item in value.items():
-            if str(key) in SECRET_NAME_FIELDS and isinstance(item, Sequence) and not isinstance(item, str):
+            if (
+                str(key) in SECRET_NAME_FIELDS
+                and isinstance(item, Sequence)
+                and not isinstance(item, str)
+            ):
                 names.extend(str(name) for name in item)
             else:
                 names.extend(required_secret_names(item))
@@ -161,9 +220,17 @@ def redact_values(value: Any, secrets: Mapping[str, str]) -> Any:
     Keys and string leaves are both scrubbed; each occurrence becomes
     ``<redacted:NAME>``. Used for worker-returned results, whose native
     exception text and tracebacks can quote credentials from the environment.
+
+    Args:
+        value: Data that may contain credentials, such as worker diagnostics.
+        secrets: Environment variable names and the values to replace wherever they
+            appear.
+
+    Returns:
+        The data with matching substrings redacted in keys and string values.
     """
     replacements = [
-        (secret, f'<redacted:{name}>')
+        (secret, f"<redacted:{name}>")
         for name, secret in secrets.items()
         if secret and len(secret) >= MIN_REDACTED_VALUE_LENGTH
     ]

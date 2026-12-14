@@ -9,25 +9,25 @@ from magnet_evals.runner import run_evaluation_async
 
 def _request():
     return EvaluationRequest(
-        engine='inspect_ai',
-        task='tiny',
-        task_revision='task-rev',
-        data_revision='data-rev',
+        engine="inspect_ai",
+        task="tiny",
+        task_revision="task-rev",
+        data_revision="data-rev",
         models=(
             ModelBinding(
-                role='primary',
-                model='model-a',
-                provider='mock',
-                revision='model-rev',
+                role="primary",
+                model="model-a",
+                provider="mock",
+                revision="model-rev",
             ),
         ),
     )
 
 
 def _write_fake_inspect(root: Path):
-    package = root / 'inspect_ai'
+    package = root / "inspect_ai"
     package.mkdir(parents=True)
-    (package / '__init__.py').write_text(
+    (package / "__init__.py").write_text(
         """
 from pathlib import Path
 __version__ = '0.3.272'
@@ -74,7 +74,7 @@ def eval(**kwargs):
     }]
 """
     )
-    (package / 'log.py').write_text(
+    (package / "log.py").write_text(
         """
 from pathlib import Path
 
@@ -92,24 +92,31 @@ def test_inspect_run_uses_owned_worker_process(monkeypatch, tmp_path):
     # worker protocol with an independently importable fake Inspect package.
     monkeypatch.setattr(
         inspect_adapter,
-        '_native_symbols',
-        lambda: (object(), lambda **kwargs: [], lambda path, recursive=True: [], lambda path: None),
+        "_native_symbols",
+        lambda: (
+            object(),
+            lambda **kwargs: [],
+            lambda path, recursive=True: [],
+            lambda path: None,
+        ),
     )
-    monkeypatch.setattr(inspect_adapter, '_distribution_version', lambda module=None: '0.3.272')
+    monkeypatch.setattr(
+        inspect_adapter, "_distribution_version", lambda module=None: "0.3.272"
+    )
     resolved = InspectAIBackend().resolve(_request())
 
-    fake_runtime = tmp_path / 'fake-runtime'
+    fake_runtime = tmp_path / "fake-runtime"
     _write_fake_inspect(fake_runtime)
     bundle = asyncio.run(
         run_evaluation_async(
             resolved,
             ExecutionContext(
-                output_dir=tmp_path / 'bundle',
-                env={'PYTHONPATH': str(fake_runtime)},
+                output_dir=tmp_path / "bundle",
+                env={"PYTHONPATH": str(fake_runtime)},
             ),
         )
     )
     assert bundle.complete
-    assert bundle.result.status == 'succeeded'
+    assert bundle.result.status == "succeeded"
     assert bundle.result.records[0].metrics[0].value == 1.0
-    assert (bundle.path / 'native' / 'inspect_ai' / 'logs' / 'tiny.eval').is_file()
+    assert (bundle.path / "native" / "inspect_ai" / "logs" / "tiny.eval").is_file()
