@@ -58,6 +58,26 @@ def test_run_entry_appends_bound_model():
     )
 
 
+def test_native_run_entry_keeps_generation_expanders_and_canonical_binding():
+    native = {
+        "helm_config": {
+            "run_entries": ["simple_mcqa:model=simple/model1,temperature=0"],
+            "max_eval_instances": 1,
+        }
+    }
+    request = EvaluationRequest.from_dict(native)
+    assert request == make_request(
+        task="simple_mcqa:temperature=0", task_options={"max_eval_instances": 1}
+    )
+    assert build_run_entry(request) == "simple_mcqa:temperature=0,model=simple/model1"
+    with pytest.raises(RequestValidationError, match="conflicting HELM primary model"):
+        EvaluationRequest.from_dict({**native, "models": [{"role": "primary", "model": "other/model"}]})
+    with pytest.raises(RequestValidationError, match="credentials"):
+        EvaluationRequest.from_dict({"helm_config": {
+            "run_entries": ["simple_mcqa:model=simple/model1,api_key=example"]
+        }})
+
+
 def test_run_dir_without_run_spec(tmp_path):
     run = tmp_path / "aiq_p5_fail:model=simple_model1"
     run.mkdir()

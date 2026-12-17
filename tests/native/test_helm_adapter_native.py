@@ -34,12 +34,33 @@ def request(task: str, model: str = "simple/model1", **kwargs) -> EvaluationRequ
 
 
 def test_fresh_scored_run_and_import(tmp_path: Path) -> None:
-    req = request("simple_mcqa", task_options={"max_eval_instances": 1})
+    legacy = request("simple_mcqa", task_options={"max_eval_instances": 1})
+    req = EvaluationRequest.from_dict({
+        "task_revision": legacy.task_revision,
+        "data_revision": legacy.data_revision,
+        "models": [model.to_dict() for model in legacy.models],
+        "helm_config": {
+            "run_entries": ["simple_mcqa:model=simple/model1"],
+            "max_eval_instances": 1,
+        },
+    })
     resolved = resolve_evaluation(req)
     assert resolved.native_config["run_spec_names"] == [
         "simple_mcqa:model=simple_model1"
     ]
     assert resolved.identity.reusable
+    assert resolved.identity == resolve_evaluation(legacy).identity
+    explicit = EvaluationRequest.from_dict({
+        **req.to_dict(),
+        "helm_config": {
+            "run_entries": ["simple_mcqa:model=simple/model1,model_deployment=simple/model1"]
+        },
+    })
+    explicit_run = resolve_evaluation(explicit)
+    spec_name = explicit_run.native_config["run_spec_names"][0]
+    model_info = explicit_run.resolved_facts["model_configuration"]["primary"]["run_specs"][spec_name]
+    assert model_info["deployment"]["name"] == "simple/model1"
+    assert model_info["generation"]["temperature"] == 0
     bundle = run_evaluation(
         resolved,
         ExecutionContext(output_dir=tmp_path / "run", worker_python=sys.executable),
@@ -53,6 +74,7 @@ def test_fresh_scored_run_and_import(tmp_path: Path) -> None:
         if m.metric == "exact_match" and m.group == "test" and m.score is None
     ]
     assert len(exact) == 1
+    assert record.native_config["adapter_spec"]["model_deployment"] == "simple/model1"
     assert bundle.result.samples[0].trajectory["prompt"].rstrip().endswith("Answer:")
     assert (tmp_path / "run" / "RUN_COMPLETE").is_file()
     imported = import_evaluation(

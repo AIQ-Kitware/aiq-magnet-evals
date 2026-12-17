@@ -110,3 +110,16 @@ Do not mark the Inspect adapter supported until a pinned real environment record
   supported.
 
 These were P1-04/P1-06/P1-07 evidence items; see `phase1-evidence.md` for their records.
+
+## Per-role configuration follow-up
+
+On 2026-12-17, `test_leased_endpoint_override_for_an_auxiliary_role` passed
+with `inspect-ai==0.3.272` and `openai==3.1.0`. A native grader model definition
+selected the OpenAI chat-completions client at a local scripted endpoint.
+The primary used the fixture provider. Inspect's saved log recorded the
+grader's `responses_api=false`, `temperature=0.25` and `max_tokens=20`. The
+worker kept the runtime API key out of the saved JSON.
+
+The engine-free identity test varies the grader's model arguments and
+endpoint independently. The model arguments affect measurement identity.
+Changing the endpoint port preserves it.

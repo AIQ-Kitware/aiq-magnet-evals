@@ -15,7 +15,7 @@ import re
 import sys
 import traceback
 from pathlib import Path
-from typing import Any, Mapping, Sequence, TypedDict
+from typing import Any, Mapping, NotRequired, Sequence, TypedDict
 
 from magnet_evals.backends.inspect_ai.normalize import (
     native_log_model,
@@ -37,6 +37,7 @@ from magnet_evals.errors import (
     RequestValidationError,
 )
 from magnet_evals.identity import adapter_source_digest, build_measurement_identity
+from magnet_evals.inspect_config import validate_model_args
 from magnet_evals.jsonutil import JSONValue, normalize_json_object, sha256_file
 from magnet_evals.probes.source import verify_engine_revision
 
@@ -51,6 +52,7 @@ _ALLOWED_ENGINE_OPTIONS = {
     "eval_options",
     "log_format",
     "registration_modules",
+    "role_generation",
     "upstream_revision",
     # Engine-independent: names checked by the runner, never passed natively.
     "required_secrets",
@@ -257,6 +259,9 @@ class _InspectNativeConfig(TypedDict):
     model_base_url: JSONValue
     model_args: dict[str, JSONValue]
     model_roles: dict[str, str]
+    role_model_args: NotRequired[dict[str, dict[str, JSONValue]]]
+    role_base_urls: NotRequired[dict[str, str]]
+    role_generation: NotRequired[dict[str, dict[str, JSONValue]]]
     eval_options: dict[str, JSONValue]
     log_format: str
     registration_modules: list[str]
@@ -314,20 +319,30 @@ def _merge_native_config(request: EvaluationRequest) -> _InspectNativeConfig:
     eval_options.setdefault("log_samples", True)
 
     primary = request.primary_model
+    validate_model_args(primary.provider_options)
     model_roles: dict[str, str] = {}
+    role_model_args: dict[str, dict[str, JSONValue]] = {}
+    role_base_urls: dict[str, str] = {}
     for binding in request.models:
         if binding.role == "primary":
             continue
-        if binding.provider_options:
-            raise RequestValidationError(
-                "phase-4 Inspect auxiliary model roles support model/provider binding "
-                "but not per-role provider_options; encode native role configuration "
-                "inside the task until the public ModelRoles construction is covered "
-                "by a native fixture"
-            )
+        model_args = dict(binding.provider_options)
+        validate_model_args(model_args)
+        url = model_args.pop("base_url", None)
+        if isinstance(url, str):
+            role_base_urls[binding.role] = url
+        if model_args:
+            role_model_args[binding.role] = model_args
         model_roles[binding.role] = _qualify_model(binding)
 
-    return {
+    role_generation = options.get("role_generation", {})
+    if not isinstance(role_generation, Mapping) or any(
+        role not in model_roles or not isinstance(settings, Mapping)
+        for role, settings in role_generation.items()
+    ):
+        raise RequestValidationError("Inspect role_generation must map bound auxiliary roles to settings")
+
+    config: _InspectNativeConfig = {
         "task_reference": request.task,
         "task_args": dict(request.task_options),
         "model": _qualify_model(primary),
@@ -344,6 +359,13 @@ def _merge_native_config(request: EvaluationRequest) -> _InspectNativeConfig:
         "log_format": log_format,
         "registration_modules": registration_modules,
     }
+    if role_model_args:
+        config["role_model_args"] = role_model_args
+    if role_base_urls:
+        config["role_base_urls"] = role_base_urls
+    if role_generation:
+        config["role_generation"] = dict(role_generation)
+    return config
 
 
 def _coerce_logs(value: Any) -> list[Any]:
@@ -489,6 +511,19 @@ class InspectAIBackend:
     def resolve(self, request: EvaluationRequest) -> ResolvedEvaluation:
         native_config = self._validated_native_config(request)
         api, _eval_fn, _list_logs, _read_log = _native_symbols()
+        if native_config.get("role_generation"):
+            model_api = importlib.import_module("inspect_ai.model")
+            for role, settings in native_config["role_generation"].items():
+                unknown = settings.keys() - model_api.GenerateConfig.model_fields.keys()
+                if unknown:
+                    raise RequestValidationError(
+                        f"unknown Inspect generation options for role {role!r}: {sorted(unknown)}"
+                    )
+                try:
+                    config = model_api.GenerateConfig.model_validate(settings)
+                except ValueError as ex:
+                    raise RequestValidationError(f"invalid Inspect generation config for role {role!r}") from ex
+                native_config["role_generation"][role] = config.model_dump(mode="json", exclude_unset=True)
         registration_digests = _load_registration_modules(
             native_config["registration_modules"]
         )
@@ -508,6 +543,25 @@ class InspectAIBackend:
             "candidate_version": CANDIDATE_INSPECT_VERSION,
             "candidate_version_match": engine_version == CANDIDATE_INSPECT_VERSION,
             "registration_module_digests": registration_digests,
+            "model_configuration": {
+                "primary": {
+                    "source": "inspect_ai.eval_configuration",
+                    "model": native_config["model"],
+                    "generation": {
+                        key: native_config["eval_options"][key]
+                        for key in ("temperature", "max_tokens", "top_p", "top_k", "seed", "stop_seqs")
+                        if key in native_config["eval_options"]
+                    },
+                },
+                **{
+                    role: {
+                        "source": "inspect_ai.eval_configuration",
+                        "model": model,
+                        "generation": native_config.get("role_generation", {}).get(role, {}),
+                    }
+                    for role, model in native_config["model_roles"].items()
+                },
+            },
         }
         identity_facts = {
             "adapter_source_sha256": adapter_source_digest(__package__),
@@ -531,7 +585,7 @@ class InspectAIBackend:
             native_config=native_config,
             resolved_facts=resolved_facts,
             identity_facts=identity_facts,
-            operational_native_paths=[("model_base_url",)],
+            operational_native_paths=[("model_base_url",), ("role_base_urls",)],
         )
         return ResolvedEvaluation(
             request=request,
@@ -578,15 +632,23 @@ class InspectAIBackend:
             "model_base_url"
         )
         model_roles: dict[str, Any] = dict(config.get("model_roles") or {})
-        role_endpoints = _role_endpoints(context, model_roles)
-        if role_endpoints:
-            get_model = importlib.import_module("inspect_ai.model").get_model
-            for role, url in role_endpoints.items():
-                # An overridden role gets its own Model bound to that endpoint.
-                model_roles[role] = get_model(
-                    model_roles[role], role=role, base_url=url, memoize=False
-                )
+        role_endpoints = {
+            **(config.get("role_base_urls") or {}),
+            **_role_endpoints(context, model_roles),
+        }
+        role_args = config.get("role_model_args") or {}
+        role_generation = config.get("role_generation") or {}
+        configured_roles = role_endpoints.keys() | role_args.keys() | role_generation.keys()
         try:
+            if configured_roles:
+                model_api = importlib.import_module("inspect_ai.model")
+                for role in sorted(configured_roles):
+                    settings = role_generation.get(role)
+                    model_roles[role] = model_api.get_model(
+                        model_roles[role], base_url=role_endpoints.get(role),
+                        config=None if settings is None else model_api.GenerateConfig(**settings),
+                        memoize=False, **role_args.get(role, {}),
+                    )
             returned = eval_fn(
                 tasks=task,
                 model=str(config["model"]),

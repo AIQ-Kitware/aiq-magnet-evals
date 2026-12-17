@@ -1,8 +1,8 @@
 # aiq-magnet-evals API, CLI, and contracts
 
-This surface is not frozen: it changes as the MAGNET integration requires, until
-a PyPI release freezes it (ADR-0010). Adapter modules (`magnet_evals.backends.*`)
-and the worker protocol are internal. See the
+Version 0.1.0 is the compatibility baseline for the public API and saved
+bundles. Adapter modules (`magnet_evals.backends.*`) and the worker protocol
+are internal. See the
 [architecture overview](planning/architecture.md) for the request lifecycle
 and the [capability matrix](planning/phase1-capabilities.md) for the tested
 engine, task, and provider combinations.
@@ -92,6 +92,68 @@ requested execution or import.
   `host` for agents whose model client runs in the worker. The
   [synthetic oracle request](../examples/harbor_synthetic_request.json) uses
   a checkout-relative task path and needs a Docker daemon.
+
+### Native HELM requests
+
+`EvaluationRequest.from_dict` and the CLI accept a single HELM CLI run entry
+under `helm_config.run_entries`. Supply a concrete `model=` in the entry or a
+primary model binding. Use `model_deployment=` to select a named deployment in
+HELM's registry. Custom registry entries can come from a HELM registration
+plugin listed in `helm_config.plugins`. The plugin runs in the HELM environment.
+
+```json
+{
+  "task_revision": "helm-builtin",
+  "data_revision": "helm-builtin",
+  "models": [{"role": "primary", "model": "simple/model1", "revision": "local-v1"}],
+  "helm_config": {
+    "run_entries": ["simple_mcqa:model=simple/model1,model_deployment=simple/model1"],
+    "max_eval_instances": 1
+  }
+}
+```
+
+The primary binding can add a revision or cache token. Conflicting declarations
+fail validation. Use HELM run expanders for settings such as temperature and
+the CLI-style options `max_eval_instances` and `num_train_trials` for run size.
+HELM owns run expansion, default deployment selection and validation of the
+model–deployment pair. Use separate requests for different models.
+
+The canonical request and expanded `RunSpec` survive in `resolved_request.json`.
+Its `resolved_facts.model_configuration` records public registry metadata and
+effective adapter settings by run spec. The native and normalized run specs
+record what HELM wrote during execution. Registry facts describe a configured
+deployment. A caller-supplied revision remains a declaration. Registry client
+arguments outside the public projection stay with the runtime registry.
+
+### Native Inspect model settings
+
+`inspect_config.model` and entries in `inspect_config.model_roles` accept a
+`provider/model` string or a serialized Inspect model configuration. For example,
+the following role settings pass separate model constructor arguments and
+generation settings to Inspect.
+
+```json
+{
+  "model_roles": {
+    "grader": {
+      "model": "openai/gpt-4o-mini",
+      "args": {"responses_api": false},
+      "config": {"temperature": 0.0, "max_tokens": 64}
+    }
+  }
+}
+```
+
+The configuration belongs inside `inspect_config`. A common model binding can
+provide the same role's revision and provider arguments. A setting supplied
+through both forms must agree. `base_url` locates the role's endpoint and a
+leased endpoint can override it at execution. Supply credentials through the
+execution environment. Each role accepts one model.
+
+Resolved worker settings are preserved alongside the request. Inspect's
+evaluation logs, also available in the normalized record's `native_config`,
+contain the model arguments and generation settings that Inspect reported.
 
 ## Run bundle (manifest schema 1)
 

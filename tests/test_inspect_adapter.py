@@ -192,17 +192,27 @@ def test_static_validation_and_native_mapping_do_not_need_inspect():
         backend.validate_request(make_request(engine_options={"wat": 1}))
 
 
-def test_auxiliary_provider_options_are_rejected():
-    models = list(make_request().models)
-    models[1] = ModelBinding(
-        role="grader",
-        model="grader",
-        provider="mock",
-        revision="grader-rev",
-        provider_options={"base_url": "http://example.invalid"},
-    )
-    with pytest.raises(RequestValidationError, match="auxiliary model roles"):
-        InspectAIBackend().validate_request(make_request(models=tuple(models)))
+def test_auxiliary_provider_options_are_role_scoped(monkeypatch):
+    patch_runtime(monkeypatch)
+    backend = InspectAIBackend()
+    original = make_request()
+
+    def resolve(url, timeout):
+        request = EvaluationRequest.from_dict({
+            **original.to_dict(),
+            "inspect_config": {"model_roles": {
+                "grader": {"model": "mock/grader", "args": {"timeout": timeout}, "base_url": url},
+            }},
+        })
+        return backend.resolve(request)
+
+    first = resolve("http://example.invalid:81/v1", 10)
+    assert first.native_config["role_model_args"] == {"grader": {"timeout": 10}}
+    assert first.native_config["model_args"] == {"timeout": 30}
+    assert first.identity == resolve("http://example.invalid:82/v1", 10).identity
+    assert first.identity != resolve("http://example.invalid:81/v1", 20).identity
+    with pytest.raises(RequestValidationError, match="endpoint credentials"):
+        resolve("http://example.invalid/v1?token=secret", 10)
 
 
 def test_resolve_python_factory_hashes_source(monkeypatch, tmp_path):

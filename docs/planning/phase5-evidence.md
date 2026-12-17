@@ -47,7 +47,24 @@ name-matching reuse stay in MAGNET.
   - request `generation` (encode it in the run entry instead);
   - auxiliary model roles;
   - `provider_options`, and any `provider` other than `helm`;
-  - a model named inside the task.
+  - a model named inside the legacy `task` field. The native `helm_config`
+    form binds a model named in the run entry.
+
+## Native request follow-up
+
+On 2026-12-17, all eight tests in `tests/native/test_helm_adapter_native.py`
+passed with `crfm-helm==0.5.14`. The fresh `simple_mcqa` run used a native
+run entry and retained the model deployment in its written run spec. The
+equivalent legacy request resolved to the same identity. An explicit
+`model_deployment=simple/model1` resolved through HELM's registry and exposed
+its deployment and generation settings.
+
+The MAGNET check `test_native_helm_reuses_legacy_measurement_and_exposes_deployment`
+ran the same request through ordinary scheduling, execution and saved
+evidence readout. Three nodes produced two runs. The native form reused the
+legacy result, and an increase from one to two evaluation instances produced
+a distinct, complete measurement. Saved evidence carried the deployment
+name and tokenizer declared in the HELM registry.
 
 ## Native evidence
 

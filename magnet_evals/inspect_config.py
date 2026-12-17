@@ -7,9 +7,9 @@ from urllib.parse import parse_qsl, urlsplit
 from magnet_evals.errors import RequestValidationError
 from magnet_evals.jsonutil import find_secret_paths
 
-
 _GENERATION_OPTIONS = {"temperature", "top_p", "top_k", "max_tokens", "stop_seqs", "seed"}
 _CREDENTIAL_HEADERS = {"authorization", "proxy-authorization", "cookie", "set-cookie"}
+_MODEL_ARGUMENT_CONTROLS = {"model", "role", "required", "default", "config", "memoize"}
 
 
 def _check_headers(value: Any) -> None:
@@ -34,6 +34,28 @@ def _merge(base: dict, supplied: dict, label: str) -> dict:
         if base[key] != supplied[key]:
             raise RequestValidationError(f"conflicting Inspect declarations for {label}.{key}")
     return {**base, **supplied}
+
+
+def validate_model_args(args: Mapping[str, Any]) -> None:
+    """Validate model constructor arguments before saving or passing them to Inspect."""
+    _check_headers(args)
+    reserved = args.keys() & _MODEL_ARGUMENT_CONTROLS
+    if reserved:
+        raise RequestValidationError(f"reserved Inspect model arguments: {sorted(reserved)}")
+    base_url = args.get("base_url")
+    if base_url is not None:
+        if not isinstance(base_url, str):
+            raise RequestValidationError("Inspect model base URL must be a string")
+        try:
+            url = urlsplit(base_url)
+            query = dict(parse_qsl(url.query))
+        except ValueError as ex:
+            raise RequestValidationError("invalid Inspect model base URL") from ex
+        if (
+            url.username is not None or find_secret_paths(query)
+            or {k.lower() for k in query} & {"key", "token", "signature", "sig"}
+        ):
+            raise RequestValidationError("Inspect endpoint credentials belong in the execution environment")
 
 
 def inspect_request_fields(data: Mapping[str, Any]) -> dict[str, Any]:
@@ -76,23 +98,43 @@ def inspect_request_fields(data: Mapping[str, Any]) -> dict[str, Any]:
         raise RequestValidationError("Inspect primary model belongs in inspect_config.model")
     if "model" in native:
         models = {"primary": native.pop("model"), **models}
-    for role, name in models.items():
+    model_configs: dict[str, Any] = {}
+    for role, definition in models.items():
+        args = {}
+        if isinstance(definition, Mapping):
+            unknown = definition.keys() - {"model", "args", "base_url", "config"}
+            if unknown:
+                raise RequestValidationError(f"unknown Inspect model fields for {role!r}: {sorted(unknown)}")
+            name = definition.get("model")
+            args = _mapping(definition.get("args", {}), f"model {role}.args")
+            if "base_url" in definition:
+                args = _merge(args, {"base_url": definition["base_url"]}, f"model {role}.args")
+            if "config" in definition:
+                model_configs[role] = _mapping(definition["config"], f"model {role}.config")
+        else:
+            name = definition
         provider, slash, model = name.partition("/") if isinstance(name, str) else ("", "", "")
         if not (slash and provider and model):
             raise RequestValidationError(f"Inspect model for {role!r} must use provider/model")
-        existing = bindings.get(role, {})
-        if existing:
-            existing_model, existing_provider = existing.get("model"), existing.get("provider")
+        binding = bindings.setdefault(role, {"role": role})
+        declared_provider = binding.get("provider")
+        if declared_provider is not None and declared_provider != provider:
+            raise RequestValidationError(f"conflicting Inspect provider for role {role!r}")
+        if "model" in binding:
+            existing_model = binding["model"]
             if not isinstance(existing_model, str):
                 raise RequestValidationError(f"Inspect binding for {role!r} requires a model")
-            if existing_provider and "/" not in existing_model:
-                existing_model = f"{existing_provider}/{existing_model}"
+            if declared_provider and "/" not in existing_model:
+                existing_model = f"{declared_provider}/{existing_model}"
             if existing_model != name:
                 raise RequestValidationError(f"conflicting Inspect model for role {role!r}")
         else:
-            bindings[role] = {
-                "role": role, "model": name if "/" in model else model, "provider": provider
-            }
+            binding.update(model=name if "/" in model else model, provider=provider)
+        if args:
+            binding["provider_options"] = _merge(
+                _mapping(binding.get("provider_options", {}), "provider_options"),
+                args, f"model {role}.args",
+            )
     if "primary" not in bindings:
         raise RequestValidationError("inspect_config requires a primary model")
     args = _mapping(native.pop("model_args", {}), "inspect_config.model_args")
@@ -102,14 +144,10 @@ def inspect_request_fields(data: Mapping[str, Any]) -> dict[str, Any]:
     primary["provider_options"] = _merge(
         _mapping(primary.get("provider_options", {}), "provider_options"), args, "model_args"
     )
-    base_url = primary["provider_options"].get("base_url")
-    if isinstance(base_url, str):
-        try:
-            url = urlsplit(base_url)
-        except ValueError as ex:
-            raise RequestValidationError("invalid Inspect model base URL") from ex
-        if url.username is not None or find_secret_paths(dict(parse_qsl(url.query))):
-            raise RequestValidationError("Inspect endpoint credentials belong in the execution environment")
+    for role, binding in bindings.items():
+        if "model" not in binding:
+            raise RequestValidationError(f"Inspect binding for {role!r} requires a model")
+        validate_model_args(_mapping(binding.get("provider_options", {}), "provider_options"))
     common["models"] = [primary, *(b for role, b in bindings.items() if role != "primary")]
 
     engine = _mapping(common.get("engine_options", {}), "engine_options")
@@ -117,6 +155,12 @@ def inspect_request_fields(data: Mapping[str, Any]) -> dict[str, Any]:
         if key in native:
             engine = _merge(engine, {key: native.pop(key)}, "engine_options")
     generation = _mapping(common.get("generation", {}), "generation")
+    generation = _merge(generation, model_configs.pop("primary", {}), "model.config")
+    if model_configs:
+        engine["role_generation"] = _merge(
+            _mapping(engine.get("role_generation", {}), "engine_options.role_generation"),
+            model_configs, "model_roles",
+        )
     options = _mapping(engine.get("eval_options", {}), "engine_options.eval_options")
     native_generation = {
         key: native.pop(key) for key in native.keys() & _GENERATION_OPTIONS

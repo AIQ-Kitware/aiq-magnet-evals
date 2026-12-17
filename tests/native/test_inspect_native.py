@@ -655,26 +655,32 @@ def test_leased_endpoint_override_for_an_auxiliary_role(tmp_path: Path) -> None:
     from tests.native.chat_server import DeterministicChatHandler, chat_server
 
     with chat_server() as port:
-        request = EvaluationRequest(
-            engine="inspect_ai",
-            task="python:tests.native.inspect_fixture:role_task",
-            data_revision="fixture-v1",
-            models=(
-                ModelBinding(
-                    role="primary",
-                    model="local",
-                    provider="fixture",
-                    revision="local-v1",
-                ),
-                ModelBinding(
-                    role="grader",
-                    model="gpt-4o-mini",
-                    provider="openai",
-                    revision="local-script-v1",
-                ),
+        bindings = (
+            ModelBinding(
+                role="primary",
+                model="local",
+                provider="fixture",
+                revision="local-v1",
             ),
-            engine_options={"registration_modules": ["tests.native.inspect_fixture"]},
+            ModelBinding(
+                role="grader",
+                model="gpt-4o-mini",
+                provider="openai",
+                revision="local-script-v1",
+            ),
         )
+        request = EvaluationRequest.from_dict({
+            "data_revision": "fixture-v1",
+            "models": [binding.to_dict() for binding in bindings],
+            "inspect_config": {
+                "tasks": "python:tests.native.inspect_fixture:role_task",
+                "registration_modules": ["tests.native.inspect_fixture"],
+                "model_roles": {"grader": {
+                    "model": "openai/gpt-4o-mini", "args": {"responses_api": False},
+                    "config": {"temperature": 0.25, "max_tokens": 20},
+                }},
+            },
+        })
         bundle = run_evaluation(
             request,
             ExecutionContext(
@@ -688,6 +694,10 @@ def test_leased_endpoint_override_for_an_auxiliary_role(tmp_path: Path) -> None:
     assert bundle.result.status == "succeeded", bundle.result.diagnostics
     assert calls >= 1  # the grader's requests reached the overridden endpoint
     assert bundle.attempt["execution_context"]["model_endpoint_roles"] == ["grader"]
+    role = bundle.result.records[0].native_config["eval"]["model_roles"]["grader"]
+    assert role["args"]["responses_api"] is False
+    assert role["config"]["temperature"] == 0.25
+    assert role["config"]["max_tokens"] == 20
     assert not any(
         "local-fixture-key" in p.read_text(errors="ignore")
         for p in (tmp_path / "run").rglob("*.json")
