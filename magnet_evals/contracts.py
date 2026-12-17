@@ -211,6 +211,14 @@ class EvaluationRequest:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "EvaluationRequest":
+        if "helm_config" in data:
+            from magnet_evals.helm_config import helm_request_fields
+
+            data = helm_request_fields(data)
+        elif "inspect_config" in data:
+            from magnet_evals.inspect_config import inspect_request_fields
+
+            data = inspect_request_fields(data)
         allowed = {
             "schema_version",
             "engine",

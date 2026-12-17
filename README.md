@@ -74,6 +74,31 @@ credentials through the environment or the Python API's `ExecutionContext.env`.
 See the [API reference](docs/api.md) for request fields, worker setup, result
 status, and store layout.
 
+Inspect users can also submit a serialized single-task Inspect call.
+
+```json
+{
+  "inspect_config": {
+    "tasks": "python:magnet_evals.examples.inspect_tasks:generation",
+    "model": "aiq_example/local",
+    "registration_modules": ["magnet_evals.examples.inspect_tasks"]
+  },
+  "data_revision": "example-v1",
+  "models": [
+    {"role": "primary", "provider": "aiq_example", "model": "local", "revision": "local-v1"}
+  ]
+}
+```
+
+Use this request with the same `validate`, `ensure`, and `show` sequence.
+`models` supplies identity information for the same native model and is
+optional when the request declares its model and roles entirely in
+`inspect_config`. The evaluator translates this input to the existing
+request shape. Matching effective legacy requests can reuse its results.
+The native form accepts Inspect task and model arguments and evaluation
+options as serializable keys. Run-owned settings such as log directories
+and callbacks remain controlled by the evaluator.
+
 ## Examples and engine support
 
 The JSON requests live in the checkout's [examples directory](examples/).

@@ -56,7 +56,7 @@ SUITE = "aiq-evals"
 
 _FULL_GIT_SHA = re.compile(r"^[0-9a-fA-F]{40}$")
 # required_secrets is engine-independent: names checked by the runner, never passed to HELM.
-_ALLOWED_ENGINE_OPTIONS = {"upstream_revision", "plugins", "required_secrets"}
+_ALLOWED_ENGINE_OPTIONS = {"upstream_revision", "plugins", "required_secrets", "model_deployment"}
 _ALLOWED_TASK_OPTIONS = {"max_eval_instances", "num_train_trials"}
 _MODEL_ARG = re.compile(r"(^|[:,])model(_deployment)?=")
 
@@ -75,6 +75,8 @@ def _native_symbols() -> dict[str, Any]:
         run_mod = importlib.import_module("helm.benchmark.run")
         run_entry_mod = importlib.import_module("helm.benchmark.presentation.run_entry")
         registry_mod = importlib.import_module("helm.benchmark.config_registry")
+        deployment_mod = importlib.import_module("helm.benchmark.model_deployment_registry")
+        metadata_mod = importlib.import_module("helm.benchmark.model_metadata_registry")
         runner_mod = importlib.import_module("helm.benchmark.runner")
     except ImportError as ex:
         raise MissingDependencyError(
@@ -88,6 +90,8 @@ def _native_symbols() -> dict[str, Any]:
             "load_entry_point_plugins": run_mod.load_entry_point_plugins,
             "RunEntry": run_entry_mod.RunEntry,
             "register_builtin_configs": registry_mod.register_builtin_configs_from_helm_package,
+            "get_model_deployment": deployment_mod.get_model_deployment,
+            "get_model_metadata": metadata_mod.get_model_metadata,
             "set_benchmark_output_path": runner_mod.set_benchmark_output_path,
         }
     except AttributeError as ex:
@@ -111,7 +115,17 @@ def build_run_entry(request: EvaluationRequest) -> str:
             "the HELM task must not name model/model_deployment; bind the model through "
             f"EvaluationRequest.models instead: {task!r}"
         )
-    return f"{task}{',' if ':' in task else ':'}model={request.primary_model.model}"
+    model = request.primary_model.model
+    deployment = request.engine_options.get("model_deployment")
+    for value in (model, deployment):
+        if value is not None and (
+            not isinstance(value, str) or not value.strip() or "," in value
+        ):
+            raise RequestValidationError("HELM model and deployment must be single run-entry values")
+    entry = f"{task}{',' if ':' in task else ':'}model={model}"
+    if deployment is not None:
+        entry += f",model_deployment={deployment}"
+    return entry
 
 
 def _task_options(request: EvaluationRequest) -> dict[str, int]:
@@ -202,14 +216,17 @@ def _load_plugins(
     return digests
 
 
-def _resolve_run_specs(
-    symbols: Mapping[str, Any], native_config: Mapping[str, Any]
-) -> list[dict[str, Any]]:
+def _register_builtin_configs(symbols: Mapping[str, Any]) -> None:
     global _CONFIGS_REGISTERED
     if not _CONFIGS_REGISTERED:
         symbols["register_builtin_configs"]()
         symbols["load_entry_point_plugins"]()
         _CONFIGS_REGISTERED = True
+
+
+def _resolve_run_specs(
+    symbols: Mapping[str, Any], native_config: Mapping[str, Any]
+) -> list[dict[str, Any]]:
     options = native_config["task_options"]
     # Run spec functions may use the benchmark output path for caching; keep
     # resolution side effects out of any real output directory.
@@ -238,9 +255,43 @@ def _resolve_run_specs(
     ]
 
 
-def _validate_import(
-    resolved: ResolvedEvaluation, result: EvaluationResult, run_dirs: list[Path]
-) -> EvaluationResult:
+def _model_configuration(
+    symbols: Mapping[str, Any], run_specs: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Publish selected registry facts and expanded adapter settings by run spec."""
+    by_run = {}
+    for spec in run_specs:
+        adapter = spec["adapter_spec"]
+        deployment = symbols["get_model_deployment"](adapter["model_deployment"])
+        try:
+            metadata = symbols["get_model_metadata"](adapter["model"])
+        except ValueError:
+            metadata = None
+        by_run[spec["name"]] = {
+            "model": adapter["model"],
+            "deployment": {
+                "name": deployment.name,
+                "client": deployment.client_spec.class_name,
+                "tokenizer": deployment.tokenizer_name,
+                "max_sequence_length": deployment.max_sequence_length,
+                "max_request_length": deployment.max_request_length,
+                "max_sequence_and_generated_tokens_length":
+                    deployment.max_sequence_and_generated_tokens_length,
+            },
+            "metadata": {
+                "developer": getattr(metadata, "creator_organization_name", None) or None,
+                "parameter_count": getattr(metadata, "num_parameters", None),
+            },
+            "generation": {
+                key: adapter[key] for key in
+                ("temperature", "max_tokens", "stop_sequences", "num_outputs", "random")
+                if key in adapter
+            },
+        }
+    return {"primary": {"source": "helm.run_spec_and_registry", "run_specs": by_run}}
+
+
+def _validate_run_specs(resolved: ResolvedEvaluation, result: EvaluationResult) -> EvaluationResult:
     expected = set(resolved.native_config.get("run_spec_names") or [])
     present = {record.task for record in result.records}
     unexpected = sorted(present - expected)
@@ -249,12 +300,23 @@ def _validate_import(
             f"HELM artifact contains run specs outside the resolved request: {unexpected}; "
             f"expected {sorted(expected)}"
         )
-    model = resolved.request.primary_model.model
+    specs = {
+        spec["name"]: spec["adapter_spec"]
+        for spec in resolved.native_config.get("run_specs", [])
+    }
     for summary in result.diagnostics.get("native_runs") or []:
+        adapter_spec = specs.get(summary.get("task"), {})
+        model = adapter_spec.get("model", resolved.request.primary_model.model)
         if summary.get("model") not in (None, model):
             raise ArtifactError(
                 f"HELM run {summary.get('task')!r} used model {summary.get('model')!r}, "
                 f"not the resolved {model!r}"
+            )
+        deployment = adapter_spec.get("model_deployment")
+        if deployment and summary.get("model_deployment") not in (None, "", deployment):
+            raise ArtifactError(
+                f"HELM run {summary.get('task')!r} used deployment "
+                f"{summary['model_deployment']!r}, expected {deployment!r}"
             )
     missing = sorted(expected - present)
     status = result.status if not missing else "incomplete"
@@ -313,6 +375,7 @@ class HelmBackend:
     def resolve(self, request: EvaluationRequest) -> ResolvedEvaluation:
         native_config = self._validated_native_config(request)
         symbols = _native_symbols()
+        _register_builtin_configs(symbols)
         plugin_digests = _load_plugins(symbols, native_config["plugins"])
         run_specs = _resolve_run_specs(symbols, native_config)
         native_config = {
@@ -327,6 +390,7 @@ class HelmBackend:
             module_file=getattr(helm_module, "__file__", None),
             distribution="crfm-helm",
         )
+        model_configuration = _model_configuration(symbols, run_specs)
         resolved_facts = {
             **revision_facts,
             "engine_version": engine_version,
@@ -335,10 +399,15 @@ class HelmBackend:
             "verified_version": VERIFIED_HELM_VERSION,
             "verified_version_match": engine_version == VERIFIED_HELM_VERSION,
             "plugin_digests": plugin_digests,
+            "model_configuration": model_configuration,
         }
         identity_facts = {
             "adapter_source_sha256": adapter_source_digest(__package__),
             "plugin_digests": plugin_digests,
+            "model_deployments": {
+                name: facts["deployment"]
+                for name, facts in model_configuration["primary"]["run_specs"].items()
+            },
         }
         unknown_reasons = list(revision_reasons)
         unhashed = sorted(
@@ -447,6 +516,14 @@ class HelmBackend:
             # HELM names each run directory exactly after its resolved RunSpec.
             expected_tasks=True,
         )
+        if result.status == "succeeded":
+            try:
+                result = _validate_run_specs(resolved, result)
+            except ArtifactError as ex:
+                result = dataclasses.replace(
+                    result, status="failed",
+                    diagnostics={**result.diagnostics, "execution_error": str(ex)},
+                )
         diagnostics = dict(result.diagnostics)
         diagnostics["command"] = command[1:]  # interpreter path is operational
         return dataclasses.replace(
@@ -470,7 +547,7 @@ class HelmBackend:
         if not run_dirs:
             raise ArtifactError(f"no HELM run directory (run_spec.json) under {root}")
         result = normalize_helm_runs(run_dirs, identity=resolved.identity)
-        result = _validate_import(resolved, result, run_dirs)
+        result = _validate_run_specs(resolved, result)
         diagnostics = dict(result.diagnostics)
         diagnostics["import_source"] = str(root)
         diagnostics["import_provenance"] = "caller-supplied-native-artifact"
