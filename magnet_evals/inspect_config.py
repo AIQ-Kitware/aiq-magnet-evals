@@ -99,10 +99,11 @@ def inspect_request_fields(data: Mapping[str, Any]) -> dict[str, Any]:
     if "model_base_url" in native:
         args = _merge(args, {"base_url": native.pop("model_base_url")}, "model_args")
     primary = bindings["primary"]
-    primary["provider_options"] = _merge(
+    provider_options = _merge(
         _mapping(primary.get("provider_options", {}), "provider_options"), args, "model_args"
     )
-    base_url = primary["provider_options"].get("base_url")
+    primary["provider_options"] = provider_options
+    base_url = provider_options.get("base_url")
     if isinstance(base_url, str):
         try:
             url = urlsplit(base_url)
